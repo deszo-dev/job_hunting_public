@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - uses: extractions/setup-just@v3
+        with:
+          just-version: '1.40.0'
+      - name: Установить зависимости и инструменты Rust
+        run: |
+          pnpm install --frozen-lockfile
+          rustup show active-toolchain
+      - run: just check-docs
+      - run: python templates/rust-service/check.py
+      - name: Проверить схемы относительно базы PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          just proto-lint
+          just proto-breaking "$RUNNER_TEMP/base"
+      - name: Проверить повторную генерацию
+        run: |
+          just generate
+          just generate
+          git diff --exit-code HEAD --
+      - run: just test-contracts
+      - run: just check-rust
+      - run: just check-ts

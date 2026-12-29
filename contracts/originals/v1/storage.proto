@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package originals.v1;
+
+import "common/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+message OriginalKey {
+  string platform = 1;
+  string source = 2;
+  optional string external_id = 3;
+  optional string url = 4;
+}
+
+message PutRequest {
+  OriginalKey key = 1;
+  string type = 2;
+  string content_type = 3;
+  bytes content = 4;
+  google.protobuf.Timestamp published_at = 5;
+  google.protobuf.Timestamp source_updated_at = 6;
+}
+
+enum PutOutcome {
+  PUT_OUTCOME_UNSPECIFIED = 0;
+  PUT_OUTCOME_CREATED = 1;
+  PUT_OUTCOME_UPDATED = 2;
+  PUT_OUTCOME_UNCHANGED = 3;
+}
+
+message PutResponse {
+  string original_id = 1;
+  PutOutcome outcome = 2;
+  common.v1.Error error = 3;
+}
+
+message CheckRequest {
+  OriginalKey key = 1;
+  bytes sha256 = 2;
+}
+
+message CheckResponse {
+  string original_id = 1;
+  bool hash_matches = 2;
+  common.v1.Error error = 3;
+}
+
+message GetSummaryRequest {}
+
+message GetSummaryResponse {
+  uint64 sources = 1;
+  uint64 originals = 2;
+  uint64 content_bytes = 3;
+  uint64 attachments = 4;
+  uint64 attachment_bytes = 5;
+  common.v1.Error error = 6;
+  uint64 updates = 7;
+}
+
+message SignedLink {
+  string url = 1;
+  map<string, string> headers = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message PrepareUploadRequest {
+  string original_id = 1;
+}
+
+message PrepareUploadResponse {
+  string file_id = 1;
+  SignedLink put = 2;
+  common.v1.Error error = 3;
+}
+
+message ConfirmAttachmentRequest {
+  string original_id = 1;
+  string file_id = 2;
+  uint64 size = 3;
+  bytes sha256 = 4;
+  optional string filename = 5;
+  optional string content_type = 6;
+}
+
+message ConfirmAttachmentResponse {
+  string attachment_id = 1;
+  common.v1.Error error = 2;
+}
+
+message GetAttachmentRequest {
+  string attachment_id = 1;
+}
+
+message GetAttachmentResponse {
+  SignedLink get = 1;
+  common.v1.Error error = 2;
+}

@@ -1,0 +1,12 @@
+services:
+  operations:
+    image: operations:local
+    ports: ["127.0.0.1:9080:9080"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    environment:
+      OPERATIONS_DATABASE_URL: postgres://operations:${OPERATIONS_PASSWORD:?set OPERATIONS_PASSWORD}@postgres:5432/operations
+      OPERATIONS_NATS_URL: nats://nats:4222

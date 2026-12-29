@@ -1,0 +1,25 @@
+[package]
+name = "originals-adapters"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+originals-domain = { path = "../domain" }
+originals-application = { path = "../application" }
+diesel.workspace = true
+diesel-async.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+contracts = { path = "../../../crates/contracts" }
+messaging = { path = "../../../crates/messaging" }
+async-nats.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+prost-types.workspace = true
+url.workspace = true
+tracing.workspace = true
+file-storage = { path = "../../../crates/file-storage" }

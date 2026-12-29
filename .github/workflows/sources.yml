@@ -1,0 +1,201 @@
+name: Sources registry
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'services/sources/**'
+      - 'services/operations/**'
+      - 'contracts/common/**'
+      - 'contracts/sources/**'
+      - 'contracts/operations/**'
+      - 'contracts/telegram/**'
+      - 'crates/contracts/**'
+      - 'crates/messaging/**'
+      - 'crates/observability/**'
+      - 'infra/**'
+      - 'buf.yaml'
+      - '.github/workflows/sources.yml'
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: sources
+          POSTGRES_DB: sources_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U sources -d sources_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - name: Установить зависимости Buf
+        run: pnpm install --frozen-lockfile
+      - name: Проверить миграции, публикацию и перезапуск
+        env:
+          SOURCES_TEST_URL: postgres://sources:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/sources_test
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p sources-adapters --test postgres -- --ignored --exact registry
+          docker restart "$PG_CONTAINER"
+          port=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$PG_CONTAINER")
+          export SOURCES_TEST_URL="postgres://sources:test@127.0.0.1:$port/sources_test"
+          for attempt in {1..30}; do
+            if pg_isready -d "$SOURCES_TEST_URL"; then break; fi
+            sleep 1
+          done
+          pg_isready -d "$SOURCES_TEST_URL"
+          cargo test --locked -p sources-adapters --test postgres -- --ignored --exact persisted
+          cargo install diesel_cli --version 2.3.14 --debug --locked --no-default-features --features postgres
+          DATABASE_URL="$SOURCES_TEST_URL" diesel print-schema | diff - services/sources/adapters/src/outbound/postgres/schema.rs
+  rpc-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_PASSWORD: postgres_test_admin_pass
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - name: Установить зависимости Buf
+        run: pnpm install --frozen-lockfile
+      - name: Проверить Sources RPC, импорт и интеграцию с Operations
+        env:
+          PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          NATS_URL: nats://127.0.0.1:4222
+        run: |
+          set -euo pipefail
+          nats_name="sources-52-nats-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$nats_name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$nats_name" -p 127.0.0.1:4222:4222 -p 127.0.0.1:8222:8222 nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523 -js -m 8222
+          for attempt in {1..30}; do
+            if curl -fsS "http://127.0.0.1:8222/healthz?js-enabled-only=true" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "http://127.0.0.1:8222/healthz?js-enabled-only=true" >/dev/null
+          export PGPASSWORD=postgres_test_admin_pass
+          psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -f services/sources/test-init.sql
+          export SOURCES_TEST_URL="postgres://sources:sources_test_pass@127.0.0.1:$PG_PORT/sources_test"
+          export OPERATIONS_TEST_URL="postgres://operations:operations_test_pass@127.0.0.1:$PG_PORT/operations_test"
+          cargo install diesel_cli --version 2.3.14 --debug --locked --no-default-features --features postgres
+          DATABASE_URL="$SOURCES_TEST_URL" diesel migration --migration-dir services/sources/adapters/migrations run
+          DATABASE_URL="$OPERATIONS_TEST_URL" diesel migration --migration-dir services/operations/adapters/migrations run
+          # Убеждаемся, что роль operations не имеет доступа к БД sources.
+          if PGPASSWORD=operations_test_pass psql -h 127.0.0.1 -p "$PG_PORT" -U operations -d sources_test -c 'SELECT 1' >/dev/null 2>&1; then
+            echo "operations role unexpectedly accessed sources_test" >&2
+            exit 1
+          fi
+          cargo run --locked -p messaging --example nats-streams
+          cargo build --locked -p operations-app -p sources-app
+          cargo test --locked -p sources-app --test integration -- --ignored --nocapture
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - uses: extractions/setup-just@v3
+        with:
+          just-version: '1.40.0'
+      - name: Установить зависимости Buf
+        run: pnpm install --frozen-lockfile
+      - name: Проверить запуск и завершение Sources с инфраструктурой
+        shell: bash
+        run: |
+          set -euo pipefail
+          just infra-init
+          just sources-image
+          cargo install diesel_cli --version 2.3.14 --debug --locked --no-default-features --features postgres
+          compose=(docker compose -p "sources-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f infra/compose.yaml -f services/sources/compose.yaml)
+          trap '"${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 120 postgres nats
+          sources_password="$(grep '^SOURCES_PASSWORD=' infra/.env | cut -d= -f2- | tr -d '\r')"
+          export DATABASE_URL="postgres://sources:${sources_password}@127.0.0.1:5432/sources"
+          diesel migration --migration-dir services/sources/adapters/migrations run
+          printf '%s\n' '{"schema_version":1,"version":"ci-synth-1","entries":[{"platform":"telegram","address":"@SynthChannel","source":"1"}]}' | \
+            "${compose[@]}" run --rm -T --no-deps sources import -
+          "${compose[@]}" up -d --wait --wait-timeout 120 sources
+          "${compose[@]}" ps
+          python - <<'PY'
+          import socket, time
+          deadline = time.monotonic() + 5.0
+          while True:
+              try:
+                  with socket.create_connection(("127.0.0.1", 9081), 3) as probe:
+                      assert probe.makefile().readline() == "ready\n"
+                  break
+              except OSError:
+                  if time.monotonic() >= deadline:
+                      raise
+                  time.sleep(0.1)
+          PY
+          id=$("${compose[@]}" ps -q sources)
+          test "$(docker inspect -f '{{.Config.User}}' "$id")" = '65532:65532'
+          "${compose[@]}" stop sources
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$id")" = 0
+          docker logs "$id" | python -c 'import json,sys; rows=[json.loads(s) for s in sys.stdin]; assert [r["event"] for r in rows if "event" in r] == ["ready","stopped"]'
+          # Повторный запуск с сохранённым томом: миграции идемпотентны.
+          diesel migration --migration-dir services/sources/adapters/migrations run
+          "${compose[@]}" up -d --wait --wait-timeout 120 sources
+          python - <<'PY'
+          import socket, time
+          deadline = time.monotonic() + 5.0
+          while True:
+              try:
+                  with socket.create_connection(("127.0.0.1", 9081), 3) as probe:
+                      assert probe.makefile().readline() == "ready\n"
+                  break
+              except OSError:
+                  if time.monotonic() >= deadline:
+                      raise
+                  time.sleep(0.1)
+          PY
+          "${compose[@]}" stop sources
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$id")" = 0
+          code=0
+          timeout 10 docker run --rm -e SOURCES_LOG_LEVEL=invalid-test-marker -e SOURCES_DATABASE_URL=postgres://sources:secret-db-marker@127.0.0.1:1/sources -e SOURCES_NATS_URL=nats://127.0.0.1:1 sources:local > "$RUNNER_TEMP/invalid.log" 2>&1 || code=$?
+          test "$code" = 1
+          grep -q 'log_level' "$RUNNER_TEMP/invalid.log"
+          if grep -q 'invalid-test-marker' "$RUNNER_TEMP/invalid.log"; then exit 1; fi
+          if grep -q 'secret-db-marker' "$RUNNER_TEMP/invalid.log"; then exit 1; fi
+          code=0
+          timeout 15 docker run --rm -e SOURCES_DATABASE_URL=postgres://sources:secret-db-marker@127.0.0.1:1/sources -e SOURCES_NATS_URL=nats://127.0.0.1:1 sources:local > "$RUNNER_TEMP/no-db.log" 2>&1 || code=$?
+          test "$code" = 1
+          if grep -q 'secret-db-marker' "$RUNNER_TEMP/no-db.log"; then exit 1; fi
+          if grep -q '"ready"' "$RUNNER_TEMP/no-db.log"; then exit 1; fi

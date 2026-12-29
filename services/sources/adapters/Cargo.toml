@@ -1,0 +1,28 @@
+[package]
+name = "sources-adapters"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sources-domain = { path = "../domain" }
+sources-application = { path = "../application" }
+contracts = { path = "../../../crates/contracts" }
+messaging = { path = "../../../crates/messaging" }
+async-nats.workspace = true
+futures-util.workspace = true
+prost.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync"] }
+tracing.workspace = true
+diesel.workspace = true
+diesel-async.workspace = true
+
+[dev-dependencies]
+diesel = { workspace = true, features = ["postgres"] }
+diesel_migrations.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }

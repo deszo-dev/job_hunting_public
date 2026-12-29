@@ -1,0 +1,52 @@
+x-runtime: &runtime
+  restart: "no"
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+  labels:
+    io.deszo.project: sources-test
+    io.deszo.retention: ephemeral
+
+services:
+  postgres:
+    <<: *runtime
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    environment:
+      POSTGRES_PASSWORD: postgres_test_admin_pass
+    ports:
+      - "127.0.0.1:${SOURCES_TEST_PG_PORT:-15432}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./test-init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sources -d sources_test && pg_isready -U operations -d operations_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  nats:
+    <<: *runtime
+    image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:${SOURCES_TEST_NATS_PORT:-14222}:4222"
+      - "127.0.0.1:${SOURCES_TEST_NATS_MON_PORT:-18222}:8222"
+    volumes:
+      - jetstream:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
+    labels:
+      io.deszo.project: sources-test
+      io.deszo.retention: ephemeral
+  jetstream:
+    labels:
+      io.deszo.project: sources-test
+      io.deszo.retention: ephemeral

@@ -1,0 +1,12 @@
+[package]
+name = "sources-application"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sources-domain = { path = "../domain" }
+thiserror.workspace = true

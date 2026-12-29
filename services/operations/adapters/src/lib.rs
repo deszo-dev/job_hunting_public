@@ -1,0 +1,4 @@
+//! Адаптеры Operations.
+pub mod inbound;
+pub mod outbound;
+pub mod proto;

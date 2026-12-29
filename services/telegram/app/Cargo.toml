@@ -1,0 +1,27 @@
+[package]
+name = "telegram-app"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+telegram-application = { path = "../application" }
+telegram-adapters = { path = "../adapters" }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+rust-s3.workspace = true
+sha2.workspace = true
+async-nats.workspace = true
+chrono.workspace = true
+contracts = { path = "../../../crates/contracts" }
+messaging = { path = "../../../crates/messaging" }
+prost.workspace = true
+prost-types.workspace = true
+serde_json.workspace = true
+telegram-domain = { path = "../domain" }
+uuid = { workspace = true, features = ["v4"] }
+futures-util.workspace = true

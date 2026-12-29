@@ -1,0 +1,18 @@
+[package]
+name = "rpc-lab"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-nats = { version = "0.53", default-features = false, features = ["ring"] }
+futures-util = "0.3"
+prost = "0.14"
+tokio = { version = "1", features = ["full"] }
+
+[build-dependencies]
+prost-build = "0.14"
+
+[features]
+next = []
+manual = []

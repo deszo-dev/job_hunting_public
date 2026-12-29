@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "compilerOptions": { "skipLibCheck": true, "lib": ["ES2023", "DOM"] },
+  "include": ["vite.config.ts", "playwright.config.ts", "e2e"]
+}

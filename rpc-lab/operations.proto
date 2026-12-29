@@ -1,0 +1,18 @@
+syntax = "proto3";
+package jobs.v1;
+
+service OperationsService {
+  rpc Create(CreateRequest) returns (CreateResponse);
+  rpc Get(GetRequest) returns (GetResponse);
+}
+message CreateRequest { string request_id = 1; }
+message CreateResponse { string operation_id = 1; }
+message GetRequest { string operation_id = 1; }
+message GetResponse {
+  string operation_id = 1;
+  string state = 2;
+  uint32 planned_channels = 3;
+  uint32 processed_channels = 4;
+  uint32 channels_with_data = 5;
+  uint64 saved_messages = 6;
+}

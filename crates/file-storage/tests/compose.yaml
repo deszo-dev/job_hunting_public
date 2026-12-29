@@ -1,0 +1,27 @@
+services:
+  rustfs:
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
+    environment: &credentials
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
+      RUSTFS_CONSOLE_ENABLE: "false"
+    ports: ["127.0.0.1::9000"]
+    volumes: ["data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+  tests:
+    image: rust:1.97.1-trixie
+    working_dir: /work
+    environment:
+      <<: *credentials
+      RUST_S3_SKIP_LOCATION_CONSTRAINT: "1"
+      TEST_S3_ENDPOINT: http://rustfs:9000
+      CARGO_BUILD_JOBS: "${CARGO_BUILD_JOBS:-2}"
+      CARGO_TARGET_DIR: /tmp/target
+    volumes: ["../../..:/work:ro"]
+    command: ["cargo", "test", "--locked", "-p", "file-storage", "--test", "rustfs", "--", "--ignored"]
+volumes:
+  data:

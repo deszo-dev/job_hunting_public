@@ -1,0 +1,49 @@
+name: WebApp
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/webapp/**'
+      - 'apps/bff/**'
+      - 'packages/http-contracts/**'
+      - 'packages/rpc-contracts/**'
+      - 'contracts/**'
+      - '.node-version'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'tsconfig*.json'
+      - 'buf*.yaml'
+      - 'biome.json'
+      - '.github/workflows/webapp.yml'
+permissions:
+  contents: read
+jobs:
+  webapp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - name: Собрать BFF и WebApp
+        run: |
+          pnpm install --frozen-lockfile --strict-peer-dependencies
+          pnpm --filter bff... build
+          pnpm --filter webapp typecheck
+          pnpm --filter webapp test
+          pnpm --filter webapp build
+      - name: Проверить SPA через локальный BFF и изолированный NATS
+        run: |
+          pnpm --filter webapp exec playwright install --with-deps --only-shell chromium
+          docker pull nats:2.15.4-alpine
+          pnpm --filter webapp e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webapp-chromium
+          path: target/playwright/**/summary-*.png
+          retention-days: 7
+          if-no-files-found: error

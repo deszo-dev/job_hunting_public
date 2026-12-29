@@ -1,0 +1,20 @@
+services:
+  telegram:
+    build:
+      context: ../..
+      dockerfile: services/telegram/Dockerfile
+    environment:
+      - TG_API_ID
+      - TG_API_HASH
+    volumes:
+      - telegram-session:/var/lib/telegram-session
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: none
+
+volumes:
+  telegram-session:

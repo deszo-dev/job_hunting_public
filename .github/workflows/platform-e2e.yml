@@ -1,0 +1,47 @@
+name: Platform E2E
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/e2e/**'
+      - 'apps/webapp/**'
+      - 'apps/bff/**'
+      - 'packages/**'
+      - 'services/operations/**'
+      - 'services/originals/**'
+      - 'services/sources/**'
+      - 'crates/**'
+      - 'contracts/**'
+      - 'infra/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'Justfile'
+      - '.node-version'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'tsconfig*.json'
+      - 'buf*.yaml'
+      - '.github/workflows/platform-e2e.yml'
+permissions:
+  contents: read
+jobs:
+  platform:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - uses: extractions/setup-just@v3
+        with:
+          just-version: '1.40.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter platform-e2e exec playwright install --with-deps --only-shell chromium
+      - run: just platform-e2e

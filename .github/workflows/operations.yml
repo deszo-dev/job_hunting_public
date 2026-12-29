@@ -1,0 +1,264 @@
+name: Operations smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'services/operations/**'
+      - '.github/workflows/operations.yml'
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - uses: extractions/setup-just@v3
+        with:
+          just-version: '1.40.0'
+      - name: Установить зависимости Buf
+        run: pnpm install --frozen-lockfile
+      - name: Проверить запуск и завершение Operations с инфраструктурой
+        shell: bash
+        run: |
+          set -euo pipefail
+          just infra-init
+          just operations-image
+          cargo install diesel_cli --version 2.3.14 --debug --locked --no-default-features --features postgres
+          compose=(docker compose -p "operations-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f infra/compose.yaml -f services/operations/compose.yaml)
+          trap '"${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 120 postgres nats
+          ops_password="$(grep '^OPERATIONS_PASSWORD=' infra/.env | cut -d= -f2- | tr -d '\r')"
+          export DATABASE_URL="postgres://operations:${ops_password}@127.0.0.1:5432/operations"
+          export NATS_URL="nats://127.0.0.1:4222"
+          diesel migration --migration-dir services/operations/adapters/migrations run
+          cargo run --locked -p messaging --example nats-streams
+          "${compose[@]}" exec -T nats wget -qO- 'http://127.0.0.1:8222/jsz?streams=true' | python -c 'import json,sys; data=json.load(sys.stdin); names={s["name"] for a in data.get("account_details",[]) for s in a.get("stream_detail",[])}; print("streams=", sorted(names)); assert {"COMMANDS","EVENTS"} <= names'
+          "${compose[@]}" up -d --wait --wait-timeout 120 operations
+          "${compose[@]}" ps
+          python - <<'PY'
+          import socket
+          with socket.create_connection(("127.0.0.1", 9080), 3) as probe:
+              assert probe.makefile().readline() == "ready\n"
+          PY
+          id=$("${compose[@]}" ps -q operations)
+          test "$(docker inspect -f '{{.Config.User}}' "$id")" = '65532:65532'
+          "${compose[@]}" stop operations
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$id")" = 0
+          docker logs "$id" | python -c 'import json,sys; rows=[json.loads(s) for s in sys.stdin]; assert [r["event"] for r in rows if "event" in r] == ["ready","stopped"]'
+          # Повторный запуск с сохранённым томом: миграции и потоки идемпотентны.
+          diesel migration --migration-dir services/operations/adapters/migrations run
+          cargo run --locked -p messaging --example nats-streams
+          "${compose[@]}" up -d --wait --wait-timeout 120 operations
+          python - <<'PY'
+          import socket
+          with socket.create_connection(("127.0.0.1", 9080), 3) as probe:
+              assert probe.makefile().readline() == "ready\n"
+          PY
+          "${compose[@]}" stop operations
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$id")" = 0
+          code=0
+          timeout 10 docker run --rm -e OPERATIONS_LOG_LEVEL=invalid-test-marker operations:local > "$RUNNER_TEMP/invalid.log" 2>&1 || code=$?
+          test "$code" = 1
+          grep -q 'log_level' "$RUNNER_TEMP/invalid.log"
+          if grep -q 'invalid-test-marker' "$RUNNER_TEMP/invalid.log"; then exit 1; fi
+          code=0
+          timeout 15 docker run --rm -e OPERATIONS_DATABASE_URL=postgres://operations:secret-db-marker@127.0.0.1:1/operations -e OPERATIONS_NATS_URL=nats://127.0.0.1:1 operations:local > "$RUNNER_TEMP/no-db.log" 2>&1 || code=$?
+          test "$code" = 1
+          if grep -q 'secret-db-marker' "$RUNNER_TEMP/no-db.log"; then exit 1; fi
+          if grep -q '"ready"' "$RUNNER_TEMP/no-db.log"; then exit 1; fi
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: operations
+          POSTGRES_DB: operations_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U operations -d operations_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - name: Установить зависимости Buf
+        run: pnpm install --frozen-lockfile
+      - name: Проверить миграции, конкурентные записи и перезапуск
+        env:
+          OPERATIONS_TEST_URL: postgres://operations:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/operations_test
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          cargo test --locked -p operations-adapters --test postgres -- --ignored --exact storage
+          docker restart "$PG_CONTAINER"
+          port=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}' "$PG_CONTAINER")
+          export OPERATIONS_TEST_URL="postgres://operations:test@127.0.0.1:$port/operations_test"
+          for attempt in {1..30}; do
+            if pg_isready -d "$OPERATIONS_TEST_URL"; then break; fi
+            sleep 1
+          done
+          pg_isready -d "$OPERATIONS_TEST_URL"
+          cargo test --locked -p operations-adapters --test postgres -- --ignored --exact persisted
+          cargo install diesel_cli --version 2.3.14 --debug --locked --no-default-features --features postgres
+          DATABASE_URL="$OPERATIONS_TEST_URL" diesel print-schema | diff - services/operations/adapters/src/outbound/postgres/schema.rs
+  create-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: operations
+          POSTGRES_DB: operations_o3_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U operations -d operations_o3_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - name: Установить зависимости Buf
+        run: pnpm install --frozen-lockfile
+      - name: Проверить создание, публикацию, восстановление и ручное завершение
+        env:
+          OPERATIONS_TEST_URL: postgres://operations:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/operations_o3_test
+          NATS_URL: nats://127.0.0.1:4222
+        run: |
+          set -euo pipefail
+          nats_name="operations-o3-nats-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$nats_name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$nats_name" -p 127.0.0.1:4222:4222 -p 127.0.0.1:8222:8222 nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523 -js -m 8222
+          for attempt in {1..30}; do
+            if curl -fsS "http://127.0.0.1:8222/healthz?js-enabled-only=true" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS "http://127.0.0.1:8222/healthz?js-enabled-only=true" >/dev/null
+          cargo run --locked -p messaging --example nats-streams
+          cargo test --locked -p operations-adapters --test create_and_publish -- --ignored --nocapture
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: operations
+          POSTGRES_DB: operations_read_test
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U operations -d operations_read_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+      nats:
+        image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+        ports:
+          - 4222/tcp
+        options: >-
+          --health-cmd "nc -z 127.0.0.1 4222"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - name: Установить зависимости Node и собрать rpc-contracts
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter rpc-contracts build
+      - name: Проверить RPC чтения на PostgreSQL, NATS и TypeScript-кодеке BFF
+        env:
+          OPERATIONS_TEST_URL: postgres://operations:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/operations_read_test
+          NATS_URL: nats://127.0.0.1:${{ job.services.nats.ports[4222] }}
+          BFF_CONTRACT_OUT_DIR: ${{ runner.temp }}/bff-contracts
+        run: |
+          set -euo pipefail
+          cargo test --locked -p operations-adapters --test read_rpc -- --ignored --exact live_read_rpc --nocapture
+          node services/operations/adapters/tests/verify_bff_contracts.mjs "$BFF_CONTRACT_OUT_DIR"
+  snapshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: 2
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: operations
+          POSTGRES_DB: operations_o4
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U operations -d operations_o4"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Проверить приём снимков в PostgreSQL и NATS JetStream
+        env:
+          OPERATIONS_TEST_URL: postgres://operations:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/operations_o4
+        run: |
+          set -euo pipefail
+          nats_id=$(docker run -d -p 127.0.0.1:0:4222 -p 127.0.0.1:0:8222 nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523 -js -sd /data -m 8222)
+          trap 'docker rm -fv "$nats_id"' EXIT
+          nats_port=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "4222/tcp") 0).HostPort}}' "$nats_id")
+          mon_port=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "8222/tcp") 0).HostPort}}' "$nats_id")
+          export NATS_URL="nats://127.0.0.1:$nats_port"
+          python - "$mon_port" <<'PY'
+          import sys, time, urllib.request
+          url = f"http://127.0.0.1:{sys.argv[1]}/healthz?js-enabled-only=true"
+          for _ in range(100):
+              try:
+                  with urllib.request.urlopen(url, timeout=1) as resp:
+                      if resp.status == 200:
+                          break
+              except OSError:
+                  time.sleep(0.1)
+          else:
+              raise SystemExit("NATS JetStream не готов")
+          PY
+          cargo run --locked -p messaging --example nats-streams
+          cargo test --locked -p operations-adapters --test snapshots -- --ignored --nocapture
+          cargo test --locked -p operations-app --test snapshots_app -- --ignored --nocapture
+      - name: Пройти O6 с тестовым Source и исполнителем на чистом стенде
+        run: python services/operations/app/tests/run_o6.py

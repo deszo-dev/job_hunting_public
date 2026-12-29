@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package telegram.v1;
+
+import "common/v1/operation_id.proto";
+import "common/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+import "operations/v1/operation.proto";
+
+message LoadCommand {
+  common.v1.OperationId operation_id = 1;
+  common.v1.RegistryVersion registry_version = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message LoadSummary {
+  uint64 channels_with_data = 1;
+  uint64 channels_empty = 2;
+  uint64 channels_partial = 3;
+  uint64 channels_failed = 4;
+  uint64 messages_received = 5;
+  uint64 messages_created = 6;
+  uint64 messages_updated = 7;
+  uint64 messages_unchanged = 8;
+  uint64 messages_failed = 9;
+  uint64 attachments_saved = 10;
+  uint64 attachments_failed = 11;
+  uint64 attachments_bytes = 12;
+  uint64 messages_outcome_unknown = 13;
+}
+
+message PreventExecutionRequest {
+  common.v1.OperationId operation_id = 1;
+}
+
+message PreventExecutionResponse {
+  common.v1.OperationId operation_id = 1;
+  oneof result {
+    // Подтверждение устойчивого запрета, в том числе при повторе.
+    ExecutionPrevented prevented = 2;
+    // Команда принята, работа ещё не завершена. Отмена запрещена.
+    ExecutionActive active = 3;
+    // Фактический терминальный снимок исполнителя.
+    operations.v1.StatusChanged finished = 4;
+    common.v1.Error error = 5;
+  }
+}
+
+message ExecutionPrevented {}
+
+message ExecutionActive {}

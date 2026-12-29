@@ -1,0 +1,43 @@
+# Только через run.py. Образы с digest берём из O6.
+services:
+  postgres:
+    image: ${P21_POSTGRES:?}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      OPERATIONS_PASSWORD: ${OPERATIONS_PASSWORD:?}
+      SOURCES_PASSWORD: ${SOURCES_PASSWORD:?}
+      ORIGINALS_PASSWORD: ${ORIGINALS_PASSWORD:?}
+      TELEGRAM_PASSWORD: ${TELEGRAM_PASSWORD:?}
+    ports: ["127.0.0.1::5432"]
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ../../infra/init.sql:/docker-entrypoint-initdb.d/10-services.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=$$ORIGINALS_PASSWORD psql -h 127.0.0.1 -U originals -d originals -c 'SELECT 1'",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+  nats:
+    image: ${P21_NATS:?}
+    command: ["-js", "-sd", "/data", "-m", "8222", "--name", "${P21_NAME:?}"]
+    ports: ["127.0.0.1::4222"]
+    volumes: ["jetstream:/data"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-qO-",
+          "http://127.0.0.1:8222/healthz?js-enabled-only=true",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  postgres:
+  jetstream:

@@ -1,0 +1,3 @@
+boto3==1.45.8
+nats-py==2.17.0
+psycopg[binary]==3.3.11

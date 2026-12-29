@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package sources.v1;
+
+import "common/v1/types.proto";
+
+message GetRegistryVersionRequest {}
+
+message GetRegistryVersionResponse {
+  common.v1.RegistryVersion registry_version = 1;
+  common.v1.Error error = 2;
+}
+
+message GetRegistryRequest {
+  common.v1.RegistryVersion registry_version = 1;
+}
+
+message RegistryEntry {
+  string address = 1;
+  optional string source_id = 2;
+}
+
+message GetRegistryResponse {
+  common.v1.RegistryVersion registry_version = 1;
+  repeated string addresses = 2 [deprecated = true];
+  common.v1.Error error = 3;
+  repeated RegistryEntry entries = 4;
+}

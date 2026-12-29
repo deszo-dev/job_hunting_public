@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "version": "tg-synth-sample-v1",
+  "entries": [
+    {
+      "address": "@SynthAlpha",
+      "note": "Primary synthetic channel"
+    },
+    {
+      "address": "https://t.me/synth_alpha_alias",
+      "note": "Alias pointing to same stable ID as @SynthAlpha"
+    },
+    {
+      "address": "synth_alpha_raw",
+      "note": "Bare username alias pointing to same stable ID as @SynthAlpha"
+    },
+    {
+      "address": "channel:1002",
+      "note": "Stable channel ID reference"
+    },
+    {
+      "address": "@SynthRenameMe",
+      "expected_channel_id": 1003,
+      "note": "Renamed channel tracked by stable ID"
+    },
+    {
+      "address": "@SynthPrivate",
+      "note": "Inaccessible private channel"
+    },
+    {
+      "address": "@SynthMissing",
+      "note": "Non-existent username"
+    },
+    {
+      "address": "@SynthGroup",
+      "note": "Discussion group / megagroup excluded by TG-03"
+    },
+    {
+      "address": "https://t.me/synth_alpha/42",
+      "note": "Message link must not be treated as channel ID"
+    },
+    {
+      "address": "https://t.me/+synthInvite",
+      "note": "Invite link excluded by TG-03"
+    }
+  ]
+}

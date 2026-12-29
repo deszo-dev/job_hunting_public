@@ -1,0 +1,25 @@
+[package]
+name = "messaging"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-nats.workspace = true
+prost.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+tokio = { workspace = true, features = ["time", "sync"] }
+
+[dev-dependencies]
+prost-types.workspace = true
+contracts = { path = "../contracts" }
+futures-util.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[[example]]
+name = "nats-streams"
+path = "../../infra/nats/streams.rs"

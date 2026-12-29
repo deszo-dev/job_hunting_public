@@ -1,0 +1,436 @@
+//! Единственный исполнитель от получения закреплённого реестра до конца истории.
+use crate::{
+    Error,
+    registry::{ChannelResolver, LookupResult, resolve_registry},
+};
+use telegram_domain::{
+    load::{Position, Progress, Status, Write, due, heartbeat_seconds, plan},
+    registry::{ChannelId, RegistryInputEntry, Username},
+};
+use tokio::{
+    sync::Mutex,
+    time::{Duration, Instant, timeout},
+};
+
+mod attachments;
+pub use attachments::{Attachment, CHUNK, FileError, PendingFile, Reader, Transfer, Upload};
+use telegram_domain::load::Document;
+
+pub struct Message {
+    pub attachment: Option<Attachment>,
+    pub id: i32,
+    pub date: i64,
+    pub edit_date: Option<i64>,
+    /// None только у служебного сообщения.
+    pub body: Option<Vec<u8>>,
+}
+
+/// MessageEmpty участвует только в пагинации. У него нет даты и тела.
+pub enum HistoryEntry {
+    Present(Message),
+    Empty(i32),
+}
+impl HistoryEntry {
+    fn id(&self) -> i32 {
+        match self {
+            Self::Present(row) => row.id,
+            Self::Empty(id) => *id,
+        }
+    }
+}
+
+#[allow(async_fn_in_trait)]
+pub trait Source: ChannelResolver {
+    fn now(&self) -> i64;
+    async fn page(
+        &self,
+        id: ChannelId,
+        before: Option<i64>,
+        lower: Option<i32>,
+    ) -> Result<Vec<HistoryEntry>, Error>;
+}
+
+pub struct Page {
+    pub source: ChannelId,
+    pub phase: &'static str,
+    pub outcomes: Vec<(i32, Write)>,
+    pub checkpoint: Option<Position>,
+}
+
+#[allow(async_fn_in_trait)]
+pub trait Executor {
+    async fn registry(&self, version: &str) -> Result<Vec<RegistryInputEntry>, Error>;
+    async fn position(&mut self, id: ChannelId) -> Result<Option<Position>, Error>;
+    async fn put(&self, id: ChannelId, message: &Message) -> (Write, Option<String>);
+    async fn pending_files(&mut self, source: ChannelId) -> Result<Vec<PendingFile>, Error>;
+    async fn resume_file(&mut self, owner: &str, document: i64) -> Result<Transfer, FileError>;
+    async fn upload(&self, owner: &str, data: &[u8]) -> Result<Upload, FileError>;
+    async fn confirm_file(
+        &mut self,
+        owner: &str,
+        origin: (ChannelId, i32),
+        doc: &Document,
+        upload: Upload,
+    ) -> Result<(), FileError>;
+    async fn defer_account(&mut self, seconds: Option<u32>) -> Result<(), Error>;
+    async fn account_paused(&mut self) -> Result<bool, Error>;
+    async fn record(
+        &mut self,
+        status: Status,
+        progress: &Progress,
+        page: Option<&Page>,
+    ) -> Result<(), Error>;
+}
+
+struct Job<'a, P> {
+    port: &'a mut P,
+    progress: Progress,
+    reconciled: std::collections::BTreeSet<(String, i64)>,
+    page: Option<Page>,
+    last: Instant,
+    changed: bool,
+}
+impl<P: Executor> Job<'_, P> {
+    async fn save(&mut self, status: Status) -> Result<(), Error> {
+        self.port
+            .record(status, &self.progress, self.page.as_ref())
+            .await?;
+        if let Some(page) = &mut self.page {
+            page.outcomes.clear();
+            page.checkpoint = None;
+        }
+        self.last = Instant::now();
+        self.changed = false;
+        Ok(())
+    }
+    async fn tick(&mut self) -> Result<(), Error> {
+        if due(self.last.elapsed().as_secs(), self.changed) {
+            self.save(Status::Running).await?
+        }
+        Ok(())
+    }
+
+    async fn wait(&mut self) -> Result<(), Error> {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        self.progress.waited += 1;
+        self.tick().await
+    }
+    // Каждая попытка, включая fallback по ID у T3, проходит через одну очередь.
+    async fn telegram<T>(&mut self, call: impl AsyncFn() -> Result<T, Error>) -> Result<T, Error> {
+        let mut failures = 0;
+        loop {
+            self.tick().await?;
+            while self.port.account_paused().await? {
+                self.wait().await?;
+            }
+            // Актуализация не должна отменять запрос и начинать его заново.
+            let request = timeout(Duration::from_secs(10), call());
+            tokio::pin!(request);
+            let result = loop {
+                let next = self.last + Duration::from_secs(heartbeat_seconds(self.changed));
+                tokio::select! {
+                    biased;
+                    response=&mut request=>break response.unwrap_or(Err(Error::Rpc)),
+                    _=tokio::time::sleep_until(next)=>self.tick().await?,
+                }
+            };
+            match result {
+                Err(Error::FloodWait(seconds)) => {
+                    self.port.defer_account(seconds).await?;
+                    if seconds.is_none_or(|s| s == 0) {
+                        return Err(Error::FloodWait(seconds));
+                    }
+                }
+                Err(Error::Rpc) if failures < 2 => {
+                    failures += 1;
+                    self.wait().await?;
+                }
+                other => return other,
+            }
+            self.progress.retries += 1;
+        }
+    }
+
+    async fn visit(
+        &mut self,
+        source: &impl Source,
+        index: usize,
+        history: bool,
+    ) -> Result<(), Error> {
+        let u = &mut self.progress.units[index];
+        let id = u.source.ok_or(Error::Input)?;
+        let initial = u.position;
+        let lower = if history {
+            None
+        } else {
+            initial.and_then(|p| p.latest)
+        };
+        let mut before = if history {
+            initial.and_then(|p| p.before)
+        } else {
+            None
+        };
+        let start = source.now();
+        let pass = if history {
+            &mut u.history
+        } else {
+            &mut u.fresh
+        };
+        pass.start = Some(start);
+        pass.before = before;
+        let mut first = true;
+        let mut first_old = None;
+        loop {
+            let rows = match self
+                .telegram(async || source.page(id, before, lower).await)
+                .await
+            {
+                Ok(rows) => rows,
+                Err(Error::Input) => {
+                    return self
+                        .local(index, history, source.now(), "invalid_page")
+                        .await;
+                }
+                Err(Error::ChannelUnavailable) => {
+                    return self
+                        .local(index, history, source.now(), "access_denied")
+                        .await;
+                }
+                Err(e) => return Err(e),
+            };
+            let u = &mut self.progress.units[index];
+            let mut done = rows.is_empty();
+            if history {
+                u.history.pages += 1
+            } else {
+                u.fresh.pages += 1;
+                if first {
+                    u.upper = rows.first().map(HistoryEntry::id);
+                }
+            }
+            first = false;
+            self.page = Some(Page {
+                source: id,
+                phase: if history { "history" } else { "fresh" },
+                outcomes: vec![],
+                checkpoint: None,
+            });
+            for entry in rows {
+                let mid = entry.id();
+                if mid <= 0 || before.is_some_and(|b| i64::from(mid) >= b) {
+                    return self
+                        .local(index, history, source.now(), "invalid_page")
+                        .await;
+                }
+                if lower.is_some_and(|l| mid <= l) {
+                    done = true;
+                    break;
+                }
+                let mut attachment = None;
+                let result = match entry {
+                    HistoryEntry::Empty(_) => {
+                        self.progress.units[index].counts.placeholders += 1;
+                        Write::Placeholder
+                    }
+                    HistoryEntry::Present(row) => {
+                        if !history && initial.is_none() && row.date < start - 7 * 86400 {
+                            first_old = Some(mid);
+                            done = true;
+                            break;
+                        }
+                        let (result, owner) = if row.body.is_some() {
+                            self.port.put(id, &row).await
+                        } else {
+                            (Write::Service, None)
+                        };
+                        attachment = owner.zip(row.attachment);
+                        self.progress.units[index].observe(
+                            mid,
+                            result,
+                            row.date,
+                            row.body.as_ref().map_or(0, Vec::len),
+                        );
+                        result
+                    }
+                };
+                before = Some(i64::from(mid));
+                self.page
+                    .as_mut()
+                    .ok_or(Error::Input)?
+                    .outcomes
+                    .push((mid, result));
+                self.changed = true;
+                if let Some((owner, file)) = attachment {
+                    self.attach(index, mid, &owner, file).await?;
+                }
+                match result {
+                    Write::Unavailable => {
+                        self.progress.failure = Some("storage_unavailable");
+                        return Err(Error::Rpc);
+                    }
+                    Write::Unconfirmed => {
+                        return self
+                            .local(index, history, source.now(), "unconfirmed")
+                            .await;
+                    }
+                    _ => {}
+                }
+                self.changed = true;
+                self.tick().await?;
+            }
+            let u = &mut self.progress.units[index];
+            // В свежем проходе до последней страницы сохраняется только журнал.
+            if history || done {
+                let position = if history {
+                    Position {
+                        latest: initial.and_then(|p| p.latest),
+                        before: if done { None } else { before },
+                    }
+                } else {
+                    Position::fresh(initial, u.upper, first_old)
+                };
+                u.position = Some(position);
+                self.page.as_mut().ok_or(Error::Input)?.checkpoint = Some(position);
+                if done {
+                    let pass = if history {
+                        &mut u.history
+                    } else {
+                        &mut u.fresh
+                    };
+                    pass.end = Some(source.now());
+                    u.finished = position.before.is_none();
+                }
+            }
+            if self.progress.units.iter().all(|u| u.finished) {
+                // Последняя позиция, итог и терминальный снимок фиксируются вместе.
+                return Ok(());
+            }
+            self.save(Status::Running).await?;
+            self.page = None;
+            if done {
+                return Ok(());
+            }
+        }
+    }
+
+    async fn local(
+        &mut self,
+        index: usize,
+        history: bool,
+        now: i64,
+        reason: &'static str,
+    ) -> Result<(), Error> {
+        let u = &mut self.progress.units[index];
+        let pass = if history {
+            &mut u.history
+        } else {
+            &mut u.fresh
+        };
+        pass.end = Some(now);
+        u.reason = Some(reason);
+        u.finished = true;
+        if self.progress.units.iter().all(|u| u.finished) {
+            return Ok(());
+        }
+        self.save(Status::Running).await?;
+        self.page = None;
+        Ok(())
+    }
+    async fn collect(&mut self, version: &str, source: &impl Source) -> Result<(), Error> {
+        let inputs = self.port.registry(version).await?;
+        self.progress.resolving.clone_from(&inputs);
+        let registry = resolve_registry(
+            &Guarded {
+                job: Mutex::new(&mut *self),
+                source,
+            },
+            version,
+            &inputs,
+        )
+        .await?;
+        self.progress.resolving.clear();
+        self.progress.units = plan(registry.entries);
+        self.changed = true;
+        for u in &mut self.progress.units {
+            if let Some(id) = u.source.or(u.entries[0].bound_channel_id) {
+                u.position = self.port.position(id).await?;
+                u.lower = u.position.and_then(|p| p.latest);
+            }
+        }
+        for history in [false, true] {
+            for i in 0..self.progress.units.len() {
+                if !self.progress.units[i].finished {
+                    if !history {
+                        self.reconcile(i).await?;
+                    }
+                    self.visit(source, i, history).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Guarded<'a, 'b, P, S> {
+    job: Mutex<&'a mut Job<'b, P>>,
+    source: &'a S,
+}
+impl<P: Executor, S: Source> ChannelResolver for Guarded<'_, '_, P, S> {
+    async fn resolve_username(&self, name: &Username) -> Result<LookupResult, Error> {
+        self.job
+            .lock()
+            .await
+            .telegram(async || self.source.resolve_username(name).await)
+            .await
+    }
+    async fn resolve_channel_id(&self, id: ChannelId) -> Result<LookupResult, Error> {
+        self.job
+            .lock()
+            .await
+            .telegram(async || self.source.resolve_channel_id(id).await)
+            .await
+    }
+}
+
+pub async fn execute(
+    port: &mut impl Executor,
+    version: &str,
+    source: &impl Source,
+) -> Result<(), Error> {
+    let mut job = Job {
+        port,
+        progress: Progress::default(),
+        reconciled: Default::default(),
+        last: Instant::now(),
+        changed: false,
+        page: None,
+    };
+    let status = match job.collect(version, source).await {
+        Ok(()) => job.progress.finish(),
+        Err(Error::Storage) => return Err(Error::Storage),
+        Err(e) => {
+            let p = &mut job.progress;
+            let reason = *p.failure.get_or_insert(match e {
+                Error::SessionInvalid => "session_invalid",
+                Error::FloodWait(_) => "flood_wait_unknown",
+                _ if p.units.is_empty() && p.resolving.is_empty() => "registry_unavailable",
+                _ => "telegram_unavailable",
+            });
+            for u in &mut p.units {
+                if !u.finished {
+                    u.reason = Some(reason);
+                    for pass in [&mut u.fresh, &mut u.history] {
+                        if pass.start.is_some() && pass.end.is_none() {
+                            pass.end = Some(source.now());
+                        }
+                    }
+                }
+            }
+            Status::Failed
+        }
+    };
+    job.save(status).await
+}
+
+#[cfg(test)]
+mod tests;

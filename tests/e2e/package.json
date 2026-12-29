@@ -1,0 +1,16 @@
+{
+  "name": "platform-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@nats-io/jetstream": "3.5.0",
+    "@nats-io/transport-node": "3.5.0",
+    "@playwright/test": "1.66.1",
+    "http-contracts": "workspace:*",
+    "rpc-contracts": "workspace:*",
+    "vite": "8.4.6"
+  }
+}

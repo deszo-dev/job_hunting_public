@@ -1,0 +1,1951 @@
+{
+  "schema_version": 1,
+  "source_doc": "services/telegram/registry/synthetic-bulk.md",
+  "version": "tg-synthetic-bulk-v1",
+  "entries": [
+    {
+      "address": "https://t.me/fixture_both_001_jh",
+      "title": "Синтетический источник 001",
+      "section": "both",
+      "source_line": 11
+    },
+    {
+      "address": "https://t.me/fixture_both_002_jh",
+      "title": "Синтетический источник 002",
+      "section": "both",
+      "source_line": 12
+    },
+    {
+      "address": "https://t.me/fixture_both_003_jh",
+      "title": "Синтетический источник 003",
+      "section": "both",
+      "source_line": 13
+    },
+    {
+      "address": "https://t.me/fixture_both_004_jh",
+      "title": "Синтетический источник 004",
+      "section": "both",
+      "source_line": 14
+    },
+    {
+      "address": "https://t.me/fixture_both_005_jh",
+      "title": "Синтетический источник 005",
+      "section": "both",
+      "source_line": 15
+    },
+    {
+      "address": "https://t.me/fixture_both_006_jh",
+      "title": "Синтетический источник 006",
+      "section": "both",
+      "source_line": 16
+    },
+    {
+      "address": "https://t.me/fixture_both_007_jh",
+      "title": "Синтетический источник 007",
+      "section": "both",
+      "source_line": 17
+    },
+    {
+      "address": "https://t.me/fixture_both_008_jh",
+      "title": "Синтетический источник 008",
+      "section": "both",
+      "source_line": 18
+    },
+    {
+      "address": "https://t.me/fixture_both_009_jh",
+      "title": "Синтетический источник 009",
+      "section": "both",
+      "source_line": 19
+    },
+    {
+      "address": "https://t.me/fixture_both_010_jh",
+      "title": "Синтетический источник 010",
+      "section": "both",
+      "source_line": 20
+    },
+    {
+      "address": "https://t.me/fixture_both_011_jh",
+      "title": "Синтетический источник 011",
+      "section": "both",
+      "source_line": 21
+    },
+    {
+      "address": "https://t.me/fixture_both_012_jh",
+      "title": "Синтетический источник 012",
+      "section": "both",
+      "source_line": 22
+    },
+    {
+      "address": "https://t.me/fixture_both_013_jh",
+      "title": "Синтетический источник 013",
+      "section": "both",
+      "source_line": 23
+    },
+    {
+      "address": "https://t.me/fixture_both_014_jh",
+      "title": "Синтетический источник 014",
+      "section": "both",
+      "source_line": 24
+    },
+    {
+      "address": "https://t.me/fixture_both_015_jh",
+      "title": "Синтетический источник 015",
+      "section": "both",
+      "source_line": 25
+    },
+    {
+      "address": "https://t.me/fixture_both_016_jh",
+      "title": "Синтетический источник 016",
+      "section": "both",
+      "source_line": 26
+    },
+    {
+      "address": "https://t.me/fixture_both_017_jh",
+      "title": "Синтетический источник 017",
+      "section": "both",
+      "source_line": 27
+    },
+    {
+      "address": "https://t.me/fixture_both_018_jh",
+      "title": "Синтетический источник 018",
+      "section": "both",
+      "source_line": 28
+    },
+    {
+      "address": "https://t.me/fixture_both_019_jh",
+      "title": "Синтетический источник 019",
+      "section": "both",
+      "source_line": 29
+    },
+    {
+      "address": "https://t.me/fixture_both_020_jh",
+      "title": "Синтетический источник 020",
+      "section": "both",
+      "source_line": 30
+    },
+    {
+      "address": "https://t.me/fixture_both_021_jh",
+      "title": "Синтетический источник 021",
+      "section": "both",
+      "source_line": 31
+    },
+    {
+      "address": "https://t.me/fixture_both_022_jh",
+      "title": "Синтетический источник 022",
+      "section": "both",
+      "source_line": 32
+    },
+    {
+      "address": "https://t.me/fixture_both_023_jh",
+      "title": "Синтетический источник 023",
+      "section": "both",
+      "source_line": 33
+    },
+    {
+      "address": "https://t.me/fixture_both_024_jh",
+      "title": "Синтетический источник 024",
+      "section": "both",
+      "source_line": 34
+    },
+    {
+      "address": "https://t.me/fixture_both_025_jh",
+      "title": "Синтетический источник 025",
+      "section": "both",
+      "source_line": 35
+    },
+    {
+      "address": "https://t.me/fixture_both_026_jh",
+      "title": "Синтетический источник 026",
+      "section": "both",
+      "source_line": 36
+    },
+    {
+      "address": "https://t.me/fixture_both_027_jh",
+      "title": "Синтетический источник 027",
+      "section": "both",
+      "source_line": 37
+    },
+    {
+      "address": "https://t.me/fixture_both_028_jh",
+      "title": "Синтетический источник 028",
+      "section": "both",
+      "source_line": 38
+    },
+    {
+      "address": "https://t.me/fixture_both_029_jh",
+      "title": "Синтетический источник 029",
+      "section": "both",
+      "source_line": 39
+    },
+    {
+      "address": "https://t.me/fixture_both_030_jh",
+      "title": "Синтетический источник 030",
+      "section": "both",
+      "source_line": 40
+    },
+    {
+      "address": "https://t.me/fixture_both_031_jh",
+      "title": "Синтетический источник 031",
+      "section": "both",
+      "source_line": 41
+    },
+    {
+      "address": "https://t.me/fixture_both_032_jh",
+      "title": "Синтетический источник 032",
+      "section": "both",
+      "source_line": 42
+    },
+    {
+      "address": "https://t.me/fixture_both_033_jh",
+      "title": "Синтетический источник 033",
+      "section": "both",
+      "source_line": 43
+    },
+    {
+      "address": "https://t.me/fixture_both_034_jh",
+      "title": "Синтетический источник 034",
+      "section": "both",
+      "source_line": 44
+    },
+    {
+      "address": "https://t.me/fixture_both_035_jh",
+      "title": "Синтетический источник 035",
+      "section": "both",
+      "source_line": 45
+    },
+    {
+      "address": "https://t.me/fixture_both_036_jh",
+      "title": "Синтетический источник 036",
+      "section": "both",
+      "source_line": 46
+    },
+    {
+      "address": "https://t.me/fixture_both_037_jh",
+      "title": "Синтетический источник 037",
+      "section": "both",
+      "source_line": 47
+    },
+    {
+      "address": "https://t.me/fixture_both_038_jh",
+      "title": "Синтетический источник 038",
+      "section": "both",
+      "source_line": 48
+    },
+    {
+      "address": "https://t.me/fixture_both_039_jh",
+      "title": "Синтетический источник 039",
+      "section": "both",
+      "source_line": 49
+    },
+    {
+      "address": "https://t.me/fixture_both_040_jh",
+      "title": "Синтетический источник 040",
+      "section": "both",
+      "source_line": 50
+    },
+    {
+      "address": "https://t.me/fixture_both_041_jh",
+      "title": "Синтетический источник 041",
+      "section": "both",
+      "source_line": 51
+    },
+    {
+      "address": "https://t.me/fixture_both_042_jh",
+      "title": "Синтетический источник 042",
+      "section": "both",
+      "source_line": 52
+    },
+    {
+      "address": "https://t.me/fixture_both_043_jh",
+      "title": "Синтетический источник 043",
+      "section": "both",
+      "source_line": 53
+    },
+    {
+      "address": "https://t.me/fixture_both_044_jh",
+      "title": "Синтетический источник 044",
+      "section": "both",
+      "source_line": 54
+    },
+    {
+      "address": "https://t.me/fixture_both_045_jh",
+      "title": "Синтетический источник 045",
+      "section": "both",
+      "source_line": 55
+    },
+    {
+      "address": "https://t.me/fixture_both_046_jh",
+      "title": "Синтетический источник 046",
+      "section": "both",
+      "source_line": 56
+    },
+    {
+      "address": "https://t.me/fixture_both_047_jh",
+      "title": "Синтетический источник 047",
+      "section": "both",
+      "source_line": 57
+    },
+    {
+      "address": "https://t.me/fixture_both_048_jh",
+      "title": "Синтетический источник 048",
+      "section": "both",
+      "source_line": 58
+    },
+    {
+      "address": "https://t.me/fixture_both_049_jh",
+      "title": "Синтетический источник 049",
+      "section": "both",
+      "source_line": 59
+    },
+    {
+      "address": "https://t.me/fixture_both_050_jh",
+      "title": "Синтетический источник 050",
+      "section": "both",
+      "source_line": 60
+    },
+    {
+      "address": "https://t.me/fixture_projects_001_jh",
+      "title": "Синтетический источник 051",
+      "section": "projects",
+      "source_line": 66
+    },
+    {
+      "address": "https://t.me/fixture_projects_002_jh",
+      "title": "Синтетический источник 052",
+      "section": "projects",
+      "source_line": 67
+    },
+    {
+      "address": "https://t.me/fixture_projects_003_jh",
+      "title": "Синтетический источник 053",
+      "section": "projects",
+      "source_line": 68
+    },
+    {
+      "address": "https://t.me/fixture_projects_004_jh",
+      "title": "Синтетический источник 054",
+      "section": "projects",
+      "source_line": 69
+    },
+    {
+      "address": "https://t.me/fixture_projects_005_jh",
+      "title": "Синтетический источник 055",
+      "section": "projects",
+      "source_line": 70
+    },
+    {
+      "address": "https://t.me/fixture_projects_006_jh",
+      "title": "Синтетический источник 056",
+      "section": "projects",
+      "source_line": 71
+    },
+    {
+      "address": "https://t.me/fixture_projects_007_jh",
+      "title": "Синтетический источник 057",
+      "section": "projects",
+      "source_line": 72
+    },
+    {
+      "address": "https://t.me/fixture_projects_008_jh",
+      "title": "Синтетический источник 058",
+      "section": "projects",
+      "source_line": 73
+    },
+    {
+      "address": "https://t.me/fixture_projects_009_jh",
+      "title": "Синтетический источник 059",
+      "section": "projects",
+      "source_line": 74
+    },
+    {
+      "address": "https://t.me/fixture_projects_010_jh",
+      "title": "Синтетический источник 060",
+      "section": "projects",
+      "source_line": 75
+    },
+    {
+      "address": "https://t.me/fixture_projects_011_jh",
+      "title": "Синтетический источник 061",
+      "section": "projects",
+      "source_line": 76
+    },
+    {
+      "address": "https://t.me/fixture_projects_012_jh",
+      "title": "Синтетический источник 062",
+      "section": "projects",
+      "source_line": 77
+    },
+    {
+      "address": "https://t.me/fixture_projects_013_jh",
+      "title": "Синтетический источник 063",
+      "section": "projects",
+      "source_line": 78
+    },
+    {
+      "address": "https://t.me/fixture_projects_014_jh",
+      "title": "Синтетический источник 064",
+      "section": "projects",
+      "source_line": 79
+    },
+    {
+      "address": "https://t.me/fixture_projects_015_jh",
+      "title": "Синтетический источник 065",
+      "section": "projects",
+      "source_line": 80
+    },
+    {
+      "address": "https://t.me/fixture_projects_016_jh",
+      "title": "Синтетический источник 066",
+      "section": "projects",
+      "source_line": 81
+    },
+    {
+      "address": "https://t.me/fixture_projects_017_jh",
+      "title": "Синтетический источник 067",
+      "section": "projects",
+      "source_line": 82
+    },
+    {
+      "address": "https://t.me/fixture_projects_018_jh",
+      "title": "Синтетический источник 068",
+      "section": "projects",
+      "source_line": 83
+    },
+    {
+      "address": "https://t.me/fixture_projects_019_jh",
+      "title": "Синтетический источник 069",
+      "section": "projects",
+      "source_line": 84
+    },
+    {
+      "address": "https://t.me/fixture_projects_020_jh",
+      "title": "Синтетический источник 070",
+      "section": "projects",
+      "source_line": 85
+    },
+    {
+      "address": "https://t.me/fixture_projects_021_jh",
+      "title": "Синтетический источник 071",
+      "section": "projects",
+      "source_line": 86
+    },
+    {
+      "address": "https://t.me/fixture_projects_022_jh",
+      "title": "Синтетический источник 072",
+      "section": "projects",
+      "source_line": 87
+    },
+    {
+      "address": "https://t.me/fixture_projects_023_jh",
+      "title": "Синтетический источник 073",
+      "section": "projects",
+      "source_line": 88
+    },
+    {
+      "address": "https://t.me/fixture_projects_024_jh",
+      "title": "Синтетический источник 074",
+      "section": "projects",
+      "source_line": 89
+    },
+    {
+      "address": "https://t.me/fixture_projects_025_jh",
+      "title": "Синтетический источник 075",
+      "section": "projects",
+      "source_line": 90
+    },
+    {
+      "address": "https://t.me/fixture_projects_026_jh",
+      "title": "Синтетический источник 076",
+      "section": "projects",
+      "source_line": 91
+    },
+    {
+      "address": "https://t.me/fixture_projects_027_jh",
+      "title": "Синтетический источник 077",
+      "section": "projects",
+      "source_line": 92
+    },
+    {
+      "address": "https://t.me/fixture_projects_028_jh",
+      "title": "Синтетический источник 078",
+      "section": "projects",
+      "source_line": 93
+    },
+    {
+      "address": "https://t.me/fixture_projects_029_jh",
+      "title": "Синтетический источник 079",
+      "section": "projects",
+      "source_line": 94
+    },
+    {
+      "address": "https://t.me/fixture_projects_030_jh",
+      "title": "Синтетический источник 080",
+      "section": "projects",
+      "source_line": 95
+    },
+    {
+      "address": "https://t.me/fixture_projects_031_jh",
+      "title": "Синтетический источник 081",
+      "section": "projects",
+      "source_line": 96
+    },
+    {
+      "address": "https://t.me/fixture_projects_032_jh",
+      "title": "Синтетический источник 082",
+      "section": "projects",
+      "source_line": 97
+    },
+    {
+      "address": "https://t.me/fixture_projects_033_jh",
+      "title": "Синтетический источник 083",
+      "section": "projects",
+      "source_line": 98
+    },
+    {
+      "address": "https://t.me/fixture_projects_034_jh",
+      "title": "Синтетический источник 084",
+      "section": "projects",
+      "source_line": 99
+    },
+    {
+      "address": "https://t.me/fixture_projects_035_jh",
+      "title": "Синтетический источник 085",
+      "section": "projects",
+      "source_line": 100
+    },
+    {
+      "address": "https://t.me/fixture_projects_036_jh",
+      "title": "Синтетический источник 086",
+      "section": "projects",
+      "source_line": 101
+    },
+    {
+      "address": "https://t.me/fixture_projects_037_jh",
+      "title": "Синтетический источник 087",
+      "section": "projects",
+      "source_line": 102
+    },
+    {
+      "address": "https://t.me/fixture_projects_038_jh",
+      "title": "Синтетический источник 088",
+      "section": "projects",
+      "source_line": 103
+    },
+    {
+      "address": "https://t.me/fixture_projects_039_jh",
+      "title": "Синтетический источник 089",
+      "section": "projects",
+      "source_line": 104
+    },
+    {
+      "address": "https://t.me/fixture_projects_040_jh",
+      "title": "Синтетический источник 090",
+      "section": "projects",
+      "source_line": 105
+    },
+    {
+      "address": "https://t.me/fixture_projects_041_jh",
+      "title": "Синтетический источник 091",
+      "section": "projects",
+      "source_line": 106
+    },
+    {
+      "address": "https://t.me/fixture_projects_042_jh",
+      "title": "Синтетический источник 092",
+      "section": "projects",
+      "source_line": 107
+    },
+    {
+      "address": "https://t.me/fixture_projects_043_jh",
+      "title": "Синтетический источник 093",
+      "section": "projects",
+      "source_line": 108
+    },
+    {
+      "address": "https://t.me/fixture_projects_044_jh",
+      "title": "Синтетический источник 094",
+      "section": "projects",
+      "source_line": 109
+    },
+    {
+      "address": "https://t.me/fixture_projects_045_jh",
+      "title": "Синтетический источник 095",
+      "section": "projects",
+      "source_line": 110
+    },
+    {
+      "address": "https://t.me/fixture_projects_046_jh",
+      "title": "Синтетический источник 096",
+      "section": "projects",
+      "source_line": 111
+    },
+    {
+      "address": "https://t.me/fixture_projects_047_jh",
+      "title": "Синтетический источник 097",
+      "section": "projects",
+      "source_line": 112
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_001_jh",
+      "title": "Синтетический источник 098",
+      "section": "vacancies",
+      "source_line": 118
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_002_jh",
+      "title": "Синтетический источник 099",
+      "section": "vacancies",
+      "source_line": 119
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_003_jh",
+      "title": "Синтетический источник 100",
+      "section": "vacancies",
+      "source_line": 120
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_004_jh",
+      "title": "Синтетический источник 101",
+      "section": "vacancies",
+      "source_line": 121
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_005_jh",
+      "title": "Синтетический источник 102",
+      "section": "vacancies",
+      "source_line": 122
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_006_jh",
+      "title": "Синтетический источник 103",
+      "section": "vacancies",
+      "source_line": 123
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_007_jh",
+      "title": "Синтетический источник 104",
+      "section": "vacancies",
+      "source_line": 124
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_008_jh",
+      "title": "Синтетический источник 105",
+      "section": "vacancies",
+      "source_line": 125
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_009_jh",
+      "title": "Синтетический источник 106",
+      "section": "vacancies",
+      "source_line": 126
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_010_jh",
+      "title": "Синтетический источник 107",
+      "section": "vacancies",
+      "source_line": 127
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_011_jh",
+      "title": "Синтетический источник 108",
+      "section": "vacancies",
+      "source_line": 128
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_012_jh",
+      "title": "Синтетический источник 109",
+      "section": "vacancies",
+      "source_line": 129
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_013_jh",
+      "title": "Синтетический источник 110",
+      "section": "vacancies",
+      "source_line": 130
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_014_jh",
+      "title": "Синтетический источник 111",
+      "section": "vacancies",
+      "source_line": 131
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_015_jh",
+      "title": "Синтетический источник 112",
+      "section": "vacancies",
+      "source_line": 132
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_016_jh",
+      "title": "Синтетический источник 113",
+      "section": "vacancies",
+      "source_line": 133
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_017_jh",
+      "title": "Синтетический источник 114",
+      "section": "vacancies",
+      "source_line": 134
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_018_jh",
+      "title": "Синтетический источник 115",
+      "section": "vacancies",
+      "source_line": 135
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_019_jh",
+      "title": "Синтетический источник 116",
+      "section": "vacancies",
+      "source_line": 136
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_020_jh",
+      "title": "Синтетический источник 117",
+      "section": "vacancies",
+      "source_line": 137
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_021_jh",
+      "title": "Синтетический источник 118",
+      "section": "vacancies",
+      "source_line": 138
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_022_jh",
+      "title": "Синтетический источник 119",
+      "section": "vacancies",
+      "source_line": 139
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_023_jh",
+      "title": "Синтетический источник 120",
+      "section": "vacancies",
+      "source_line": 140
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_024_jh",
+      "title": "Синтетический источник 121",
+      "section": "vacancies",
+      "source_line": 141
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_025_jh",
+      "title": "Синтетический источник 122",
+      "section": "vacancies",
+      "source_line": 142
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_026_jh",
+      "title": "Синтетический источник 123",
+      "section": "vacancies",
+      "source_line": 143
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_027_jh",
+      "title": "Синтетический источник 124",
+      "section": "vacancies",
+      "source_line": 144
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_028_jh",
+      "title": "Синтетический источник 125",
+      "section": "vacancies",
+      "source_line": 145
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_029_jh",
+      "title": "Синтетический источник 126",
+      "section": "vacancies",
+      "source_line": 146
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_030_jh",
+      "title": "Синтетический источник 127",
+      "section": "vacancies",
+      "source_line": 147
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_031_jh",
+      "title": "Синтетический источник 128",
+      "section": "vacancies",
+      "source_line": 148
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_032_jh",
+      "title": "Синтетический источник 129",
+      "section": "vacancies",
+      "source_line": 149
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_033_jh",
+      "title": "Синтетический источник 130",
+      "section": "vacancies",
+      "source_line": 150
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_034_jh",
+      "title": "Синтетический источник 131",
+      "section": "vacancies",
+      "source_line": 151
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_035_jh",
+      "title": "Синтетический источник 132",
+      "section": "vacancies",
+      "source_line": 152
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_036_jh",
+      "title": "Синтетический источник 133",
+      "section": "vacancies",
+      "source_line": 153
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_037_jh",
+      "title": "Синтетический источник 134",
+      "section": "vacancies",
+      "source_line": 154
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_038_jh",
+      "title": "Синтетический источник 135",
+      "section": "vacancies",
+      "source_line": 155
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_039_jh",
+      "title": "Синтетический источник 136",
+      "section": "vacancies",
+      "source_line": 156
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_040_jh",
+      "title": "Синтетический источник 137",
+      "section": "vacancies",
+      "source_line": 157
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_041_jh",
+      "title": "Синтетический источник 138",
+      "section": "vacancies",
+      "source_line": 158
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_042_jh",
+      "title": "Синтетический источник 139",
+      "section": "vacancies",
+      "source_line": 159
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_043_jh",
+      "title": "Синтетический источник 140",
+      "section": "vacancies",
+      "source_line": 160
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_044_jh",
+      "title": "Синтетический источник 141",
+      "section": "vacancies",
+      "source_line": 161
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_045_jh",
+      "title": "Синтетический источник 142",
+      "section": "vacancies",
+      "source_line": 162
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_046_jh",
+      "title": "Синтетический источник 143",
+      "section": "vacancies",
+      "source_line": 163
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_047_jh",
+      "title": "Синтетический источник 144",
+      "section": "vacancies",
+      "source_line": 164
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_048_jh",
+      "title": "Синтетический источник 145",
+      "section": "vacancies",
+      "source_line": 165
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_049_jh",
+      "title": "Синтетический источник 146",
+      "section": "vacancies",
+      "source_line": 166
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_050_jh",
+      "title": "Синтетический источник 147",
+      "section": "vacancies",
+      "source_line": 167
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_051_jh",
+      "title": "Синтетический источник 148",
+      "section": "vacancies",
+      "source_line": 168
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_052_jh",
+      "title": "Синтетический источник 149",
+      "section": "vacancies",
+      "source_line": 169
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_053_jh",
+      "title": "Синтетический источник 150",
+      "section": "vacancies",
+      "source_line": 170
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_054_jh",
+      "title": "Синтетический источник 151",
+      "section": "vacancies",
+      "source_line": 171
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_055_jh",
+      "title": "Синтетический источник 152",
+      "section": "vacancies",
+      "source_line": 172
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_056_jh",
+      "title": "Синтетический источник 153",
+      "section": "vacancies",
+      "source_line": 173
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_057_jh",
+      "title": "Синтетический источник 154",
+      "section": "vacancies",
+      "source_line": 174
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_058_jh",
+      "title": "Синтетический источник 155",
+      "section": "vacancies",
+      "source_line": 175
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_059_jh",
+      "title": "Синтетический источник 156",
+      "section": "vacancies",
+      "source_line": 176
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_060_jh",
+      "title": "Синтетический источник 157",
+      "section": "vacancies",
+      "source_line": 177
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_061_jh",
+      "title": "Синтетический источник 158",
+      "section": "vacancies",
+      "source_line": 178
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_062_jh",
+      "title": "Синтетический источник 159",
+      "section": "vacancies",
+      "source_line": 179
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_063_jh",
+      "title": "Синтетический источник 160",
+      "section": "vacancies",
+      "source_line": 180
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_064_jh",
+      "title": "Синтетический источник 161",
+      "section": "vacancies",
+      "source_line": 181
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_065_jh",
+      "title": "Синтетический источник 162",
+      "section": "vacancies",
+      "source_line": 182
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_066_jh",
+      "title": "Синтетический источник 163",
+      "section": "vacancies",
+      "source_line": 183
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_067_jh",
+      "title": "Синтетический источник 164",
+      "section": "vacancies",
+      "source_line": 184
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_068_jh",
+      "title": "Синтетический источник 165",
+      "section": "vacancies",
+      "source_line": 185
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_069_jh",
+      "title": "Синтетический источник 166",
+      "section": "vacancies",
+      "source_line": 186
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_070_jh",
+      "title": "Синтетический источник 167",
+      "section": "vacancies",
+      "source_line": 187
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_071_jh",
+      "title": "Синтетический источник 168",
+      "section": "vacancies",
+      "source_line": 188
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_072_jh",
+      "title": "Синтетический источник 169",
+      "section": "vacancies",
+      "source_line": 189
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_073_jh",
+      "title": "Синтетический источник 170",
+      "section": "vacancies",
+      "source_line": 190
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_074_jh",
+      "title": "Синтетический источник 171",
+      "section": "vacancies",
+      "source_line": 191
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_075_jh",
+      "title": "Синтетический источник 172",
+      "section": "vacancies",
+      "source_line": 192
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_076_jh",
+      "title": "Синтетический источник 173",
+      "section": "vacancies",
+      "source_line": 193
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_077_jh",
+      "title": "Синтетический источник 174",
+      "section": "vacancies",
+      "source_line": 194
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_078_jh",
+      "title": "Синтетический источник 175",
+      "section": "vacancies",
+      "source_line": 195
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_079_jh",
+      "title": "Синтетический источник 176",
+      "section": "vacancies",
+      "source_line": 196
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_080_jh",
+      "title": "Синтетический источник 177",
+      "section": "vacancies",
+      "source_line": 197
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_081_jh",
+      "title": "Синтетический источник 178",
+      "section": "vacancies",
+      "source_line": 198
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_082_jh",
+      "title": "Синтетический источник 179",
+      "section": "vacancies",
+      "source_line": 199
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_083_jh",
+      "title": "Синтетический источник 180",
+      "section": "vacancies",
+      "source_line": 200
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_084_jh",
+      "title": "Синтетический источник 181",
+      "section": "vacancies",
+      "source_line": 201
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_085_jh",
+      "title": "Синтетический источник 182",
+      "section": "vacancies",
+      "source_line": 202
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_086_jh",
+      "title": "Синтетический источник 183",
+      "section": "vacancies",
+      "source_line": 203
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_087_jh",
+      "title": "Синтетический источник 184",
+      "section": "vacancies",
+      "source_line": 204
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_088_jh",
+      "title": "Синтетический источник 185",
+      "section": "vacancies",
+      "source_line": 205
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_089_jh",
+      "title": "Синтетический источник 186",
+      "section": "vacancies",
+      "source_line": 206
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_090_jh",
+      "title": "Синтетический источник 187",
+      "section": "vacancies",
+      "source_line": 207
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_091_jh",
+      "title": "Синтетический источник 188",
+      "section": "vacancies",
+      "source_line": 208
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_092_jh",
+      "title": "Синтетический источник 189",
+      "section": "vacancies",
+      "source_line": 209
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_093_jh",
+      "title": "Синтетический источник 190",
+      "section": "vacancies",
+      "source_line": 210
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_094_jh",
+      "title": "Синтетический источник 191",
+      "section": "vacancies",
+      "source_line": 211
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_095_jh",
+      "title": "Синтетический источник 192",
+      "section": "vacancies",
+      "source_line": 212
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_096_jh",
+      "title": "Синтетический источник 193",
+      "section": "vacancies",
+      "source_line": 213
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_097_jh",
+      "title": "Синтетический источник 194",
+      "section": "vacancies",
+      "source_line": 214
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_098_jh",
+      "title": "Синтетический источник 195",
+      "section": "vacancies",
+      "source_line": 215
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_099_jh",
+      "title": "Синтетический источник 196",
+      "section": "vacancies",
+      "source_line": 216
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_100_jh",
+      "title": "Синтетический источник 197",
+      "section": "vacancies",
+      "source_line": 217
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_101_jh",
+      "title": "Синтетический источник 198",
+      "section": "vacancies",
+      "source_line": 218
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_102_jh",
+      "title": "Синтетический источник 199",
+      "section": "vacancies",
+      "source_line": 219
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_103_jh",
+      "title": "Синтетический источник 200",
+      "section": "vacancies",
+      "source_line": 220
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_104_jh",
+      "title": "Синтетический источник 201",
+      "section": "vacancies",
+      "source_line": 221
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_105_jh",
+      "title": "Синтетический источник 202",
+      "section": "vacancies",
+      "source_line": 222
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_106_jh",
+      "title": "Синтетический источник 203",
+      "section": "vacancies",
+      "source_line": 223
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_107_jh",
+      "title": "Синтетический источник 204",
+      "section": "vacancies",
+      "source_line": 224
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_108_jh",
+      "title": "Синтетический источник 205",
+      "section": "vacancies",
+      "source_line": 225
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_109_jh",
+      "title": "Синтетический источник 206",
+      "section": "vacancies",
+      "source_line": 226
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_110_jh",
+      "title": "Синтетический источник 207",
+      "section": "vacancies",
+      "source_line": 227
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_111_jh",
+      "title": "Синтетический источник 208",
+      "section": "vacancies",
+      "source_line": 228
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_112_jh",
+      "title": "Синтетический источник 209",
+      "section": "vacancies",
+      "source_line": 229
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_113_jh",
+      "title": "Синтетический источник 210",
+      "section": "vacancies",
+      "source_line": 230
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_114_jh",
+      "title": "Синтетический источник 211",
+      "section": "vacancies",
+      "source_line": 231
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_115_jh",
+      "title": "Синтетический источник 212",
+      "section": "vacancies",
+      "source_line": 232
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_116_jh",
+      "title": "Синтетический источник 213",
+      "section": "vacancies",
+      "source_line": 233
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_117_jh",
+      "title": "Синтетический источник 214",
+      "section": "vacancies",
+      "source_line": 234
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_118_jh",
+      "title": "Синтетический источник 215",
+      "section": "vacancies",
+      "source_line": 235
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_119_jh",
+      "title": "Синтетический источник 216",
+      "section": "vacancies",
+      "source_line": 236
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_120_jh",
+      "title": "Синтетический источник 217",
+      "section": "vacancies",
+      "source_line": 237
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_121_jh",
+      "title": "Синтетический источник 218",
+      "section": "vacancies",
+      "source_line": 238
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_122_jh",
+      "title": "Синтетический источник 219",
+      "section": "vacancies",
+      "source_line": 239
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_123_jh",
+      "title": "Синтетический источник 220",
+      "section": "vacancies",
+      "source_line": 240
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_124_jh",
+      "title": "Синтетический источник 221",
+      "section": "vacancies",
+      "source_line": 241
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_125_jh",
+      "title": "Синтетический источник 222",
+      "section": "vacancies",
+      "source_line": 242
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_126_jh",
+      "title": "Синтетический источник 223",
+      "section": "vacancies",
+      "source_line": 243
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_127_jh",
+      "title": "Синтетический источник 224",
+      "section": "vacancies",
+      "source_line": 244
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_128_jh",
+      "title": "Синтетический источник 225",
+      "section": "vacancies",
+      "source_line": 245
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_129_jh",
+      "title": "Синтетический источник 226",
+      "section": "vacancies",
+      "source_line": 246
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_130_jh",
+      "title": "Синтетический источник 227",
+      "section": "vacancies",
+      "source_line": 247
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_131_jh",
+      "title": "Синтетический источник 228",
+      "section": "vacancies",
+      "source_line": 248
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_132_jh",
+      "title": "Синтетический источник 229",
+      "section": "vacancies",
+      "source_line": 249
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_133_jh",
+      "title": "Синтетический источник 230",
+      "section": "vacancies",
+      "source_line": 250
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_134_jh",
+      "title": "Синтетический источник 231",
+      "section": "vacancies",
+      "source_line": 251
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_135_jh",
+      "title": "Синтетический источник 232",
+      "section": "vacancies",
+      "source_line": 252
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_136_jh",
+      "title": "Синтетический источник 233",
+      "section": "vacancies",
+      "source_line": 253
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_137_jh",
+      "title": "Синтетический источник 234",
+      "section": "vacancies",
+      "source_line": 254
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_138_jh",
+      "title": "Синтетический источник 235",
+      "section": "vacancies",
+      "source_line": 255
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_139_jh",
+      "title": "Синтетический источник 236",
+      "section": "vacancies",
+      "source_line": 256
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_140_jh",
+      "title": "Синтетический источник 237",
+      "section": "vacancies",
+      "source_line": 257
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_141_jh",
+      "title": "Синтетический источник 238",
+      "section": "vacancies",
+      "source_line": 258
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_142_jh",
+      "title": "Синтетический источник 239",
+      "section": "vacancies",
+      "source_line": 259
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_143_jh",
+      "title": "Синтетический источник 240",
+      "section": "vacancies",
+      "source_line": 260
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_144_jh",
+      "title": "Синтетический источник 241",
+      "section": "vacancies",
+      "source_line": 261
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_145_jh",
+      "title": "Синтетический источник 242",
+      "section": "vacancies",
+      "source_line": 262
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_146_jh",
+      "title": "Синтетический источник 243",
+      "section": "vacancies",
+      "source_line": 263
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_147_jh",
+      "title": "Синтетический источник 244",
+      "section": "vacancies",
+      "source_line": 264
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_148_jh",
+      "title": "Синтетический источник 245",
+      "section": "vacancies",
+      "source_line": 265
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_149_jh",
+      "title": "Синтетический источник 246",
+      "section": "vacancies",
+      "source_line": 266
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_150_jh",
+      "title": "Синтетический источник 247",
+      "section": "vacancies",
+      "source_line": 267
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_151_jh",
+      "title": "Синтетический источник 248",
+      "section": "vacancies",
+      "source_line": 268
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_152_jh",
+      "title": "Синтетический источник 249",
+      "section": "vacancies",
+      "source_line": 269
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_153_jh",
+      "title": "Синтетический источник 250",
+      "section": "vacancies",
+      "source_line": 270
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_154_jh",
+      "title": "Синтетический источник 251",
+      "section": "vacancies",
+      "source_line": 271
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_155_jh",
+      "title": "Синтетический источник 252",
+      "section": "vacancies",
+      "source_line": 272
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_156_jh",
+      "title": "Синтетический источник 253",
+      "section": "vacancies",
+      "source_line": 273
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_157_jh",
+      "title": "Синтетический источник 254",
+      "section": "vacancies",
+      "source_line": 274
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_158_jh",
+      "title": "Синтетический источник 255",
+      "section": "vacancies",
+      "source_line": 275
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_159_jh",
+      "title": "Синтетический источник 256",
+      "section": "vacancies",
+      "source_line": 276
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_160_jh",
+      "title": "Синтетический источник 257",
+      "section": "vacancies",
+      "source_line": 277
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_161_jh",
+      "title": "Синтетический источник 258",
+      "section": "vacancies",
+      "source_line": 278
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_162_jh",
+      "title": "Синтетический источник 259",
+      "section": "vacancies",
+      "source_line": 279
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_163_jh",
+      "title": "Синтетический источник 260",
+      "section": "vacancies",
+      "source_line": 280
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_164_jh",
+      "title": "Синтетический источник 261",
+      "section": "vacancies",
+      "source_line": 281
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_165_jh",
+      "title": "Синтетический источник 262",
+      "section": "vacancies",
+      "source_line": 282
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_166_jh",
+      "title": "Синтетический источник 263",
+      "section": "vacancies",
+      "source_line": 283
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_167_jh",
+      "title": "Синтетический источник 264",
+      "section": "vacancies",
+      "source_line": 284
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_168_jh",
+      "title": "Синтетический источник 265",
+      "section": "vacancies",
+      "source_line": 285
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_169_jh",
+      "title": "Синтетический источник 266",
+      "section": "vacancies",
+      "source_line": 286
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_170_jh",
+      "title": "Синтетический источник 267",
+      "section": "vacancies",
+      "source_line": 287
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_171_jh",
+      "title": "Синтетический источник 268",
+      "section": "vacancies",
+      "source_line": 288
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_172_jh",
+      "title": "Синтетический источник 269",
+      "section": "vacancies",
+      "source_line": 289
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_173_jh",
+      "title": "Синтетический источник 270",
+      "section": "vacancies",
+      "source_line": 290
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_174_jh",
+      "title": "Синтетический источник 271",
+      "section": "vacancies",
+      "source_line": 291
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_175_jh",
+      "title": "Синтетический источник 272",
+      "section": "vacancies",
+      "source_line": 292
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_176_jh",
+      "title": "Синтетический источник 273",
+      "section": "vacancies",
+      "source_line": 293
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_177_jh",
+      "title": "Синтетический источник 274",
+      "section": "vacancies",
+      "source_line": 294
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_178_jh",
+      "title": "Синтетический источник 275",
+      "section": "vacancies",
+      "source_line": 295
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_179_jh",
+      "title": "Синтетический источник 276",
+      "section": "vacancies",
+      "source_line": 296
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_180_jh",
+      "title": "Синтетический источник 277",
+      "section": "vacancies",
+      "source_line": 297
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_181_jh",
+      "title": "Синтетический источник 278",
+      "section": "vacancies",
+      "source_line": 298
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_182_jh",
+      "title": "Синтетический источник 279",
+      "section": "vacancies",
+      "source_line": 299
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_183_jh",
+      "title": "Синтетический источник 280",
+      "section": "vacancies",
+      "source_line": 300
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_184_jh",
+      "title": "Синтетический источник 281",
+      "section": "vacancies",
+      "source_line": 301
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_185_jh",
+      "title": "Синтетический источник 282",
+      "section": "vacancies",
+      "source_line": 302
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_186_jh",
+      "title": "Синтетический источник 283",
+      "section": "vacancies",
+      "source_line": 303
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_187_jh",
+      "title": "Синтетический источник 284",
+      "section": "vacancies",
+      "source_line": 304
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_188_jh",
+      "title": "Синтетический источник 285",
+      "section": "vacancies",
+      "source_line": 305
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_189_jh",
+      "title": "Синтетический источник 286",
+      "section": "vacancies",
+      "source_line": 306
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_190_jh",
+      "title": "Синтетический источник 287",
+      "section": "vacancies",
+      "source_line": 307
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_191_jh",
+      "title": "Синтетический источник 288",
+      "section": "vacancies",
+      "source_line": 308
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_192_jh",
+      "title": "Синтетический источник 289",
+      "section": "vacancies",
+      "source_line": 309
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_193_jh",
+      "title": "Синтетический источник 290",
+      "section": "vacancies",
+      "source_line": 310
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_194_jh",
+      "title": "Синтетический источник 291",
+      "section": "vacancies",
+      "source_line": 311
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_195_jh",
+      "title": "Синтетический источник 292",
+      "section": "vacancies",
+      "source_line": 312
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_196_jh",
+      "title": "Синтетический источник 293",
+      "section": "vacancies",
+      "source_line": 313
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_197_jh",
+      "title": "Синтетический источник 294",
+      "section": "vacancies",
+      "source_line": 314
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_198_jh",
+      "title": "Синтетический источник 295",
+      "section": "vacancies",
+      "source_line": 315
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_199_jh",
+      "title": "Синтетический источник 296",
+      "section": "vacancies",
+      "source_line": 316
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_200_jh",
+      "title": "Синтетический источник 297",
+      "section": "vacancies",
+      "source_line": 317
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_201_jh",
+      "title": "Синтетический источник 298",
+      "section": "vacancies",
+      "source_line": 318
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_202_jh",
+      "title": "Синтетический источник 299",
+      "section": "vacancies",
+      "source_line": 319
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_203_jh",
+      "title": "Синтетический источник 300",
+      "section": "vacancies",
+      "source_line": 320
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_204_jh",
+      "title": "Синтетический источник 301",
+      "section": "vacancies",
+      "source_line": 321
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_205_jh",
+      "title": "Синтетический источник 302",
+      "section": "vacancies",
+      "source_line": 322
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_206_jh",
+      "title": "Синтетический источник 303",
+      "section": "vacancies",
+      "source_line": 323
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_207_jh",
+      "title": "Синтетический источник 304",
+      "section": "vacancies",
+      "source_line": 324
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_208_jh",
+      "title": "Синтетический источник 305",
+      "section": "vacancies",
+      "source_line": 325
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_209_jh",
+      "title": "Синтетический источник 306",
+      "section": "vacancies",
+      "source_line": 326
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_210_jh",
+      "title": "Синтетический источник 307",
+      "section": "vacancies",
+      "source_line": 327
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_211_jh",
+      "title": "Синтетический источник 308",
+      "section": "vacancies",
+      "source_line": 328
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_212_jh",
+      "title": "Синтетический источник 309",
+      "section": "vacancies",
+      "source_line": 329
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_213_jh",
+      "title": "Синтетический источник 310",
+      "section": "vacancies",
+      "source_line": 330
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_214_jh",
+      "title": "Синтетический источник 311",
+      "section": "vacancies",
+      "source_line": 331
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_215_jh",
+      "title": "Синтетический источник 312",
+      "section": "vacancies",
+      "source_line": 332
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_216_jh",
+      "title": "Синтетический источник 313",
+      "section": "vacancies",
+      "source_line": 333
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_217_jh",
+      "title": "Синтетический источник 314",
+      "section": "vacancies",
+      "source_line": 334
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_218_jh",
+      "title": "Синтетический источник 315",
+      "section": "vacancies",
+      "source_line": 335
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_219_jh",
+      "title": "Синтетический источник 316",
+      "section": "vacancies",
+      "source_line": 336
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_220_jh",
+      "title": "Синтетический источник 317",
+      "section": "vacancies",
+      "source_line": 337
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_221_jh",
+      "title": "Синтетический источник 318",
+      "section": "vacancies",
+      "source_line": 338
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_222_jh",
+      "title": "Синтетический источник 319",
+      "section": "vacancies",
+      "source_line": 339
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_223_jh",
+      "title": "Синтетический источник 320",
+      "section": "vacancies",
+      "source_line": 340
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_224_jh",
+      "title": "Синтетический источник 321",
+      "section": "vacancies",
+      "source_line": 341
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_225_jh",
+      "title": "Синтетический источник 322",
+      "section": "vacancies",
+      "source_line": 342
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_226_jh",
+      "title": "Синтетический источник 323",
+      "section": "vacancies",
+      "source_line": 343
+    },
+    {
+      "address": "https://t.me/fixture_vacancies_227_jh",
+      "title": "Синтетический источник 324",
+      "section": "vacancies",
+      "source_line": 344
+    }
+  ]
+}

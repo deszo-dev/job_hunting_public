@@ -1,0 +1,99 @@
+syntax = "proto3";
+
+package operations.v1;
+
+import "common/v1/operation_id.proto";
+import "common/v1/types.proto";
+import "google/protobuf/any.proto";
+import "google/protobuf/timestamp.proto";
+
+message GetOperationRequest {
+  common.v1.OperationId operation_id = 1;
+}
+
+message GetOperationResponse {
+  common.v1.OperationId operation_id = 1;
+  uint64 processed_sources = 2;
+
+  Operation operation = 4;
+  common.v1.Error error = 5;
+
+  // Пример снятого поля. Его имя и номер нельзя использовать повторно.
+  reserved 3;
+  reserved "legacy_status";
+}
+
+enum OperationStatus {
+  OPERATION_STATUS_UNSPECIFIED = 0;
+  OPERATION_STATUS_PENDING = 1;
+  OPERATION_STATUS_RUNNING = 2;
+  OPERATION_STATUS_COMPLETED = 3;
+  OPERATION_STATUS_PARTIALLY_COMPLETED = 4;
+  OPERATION_STATUS_FAILED = 5;
+  OPERATION_STATUS_INTERRUPTED = 6;
+  reserved 7;
+  reserved "OPERATION_STATUS_CANCELLED";
+}
+
+message StatusChanged {
+  common.v1.OperationId operation_id = 1;
+  string executor = 2;
+  string operation_type = 3;
+  uint64 revision = 4;
+  google.protobuf.Timestamp observed_at = 5;
+  google.protobuf.Timestamp started_at = 6;
+  google.protobuf.Timestamp finished_at = 7;
+  OperationStatus status = 8;
+  uint64 processed = 9;
+  optional uint64 total = 10;
+  google.protobuf.Any details = 11;
+  common.v1.Error error = 12;
+  google.protobuf.Timestamp created_at = 13;
+}
+
+message Operation {
+  StatusChanged snapshot = 1;
+  common.v1.RegistryVersion registry_version = 2;
+  bool is_stale = 3;
+}
+
+message CreateOperationRequest {
+  common.v1.RequestId request_id = 1;
+  string executor = 2;
+  string operation_type = 3;
+}
+
+message CreateOperationResponse {
+  common.v1.OperationId operation_id = 1;
+  common.v1.Error error = 2;
+  common.v1.OperationId active_operation_id = 3;
+}
+
+message GetActiveOperationRequest {}
+
+message GetActiveOperationResponse {
+  Operation operation = 1;
+  common.v1.Error error = 2;
+}
+
+message ListOperationsRequest {
+  uint32 page_size = 1;
+  string page_token = 2;
+}
+
+message ListOperationsResponse {
+  repeated Operation operations = 1;
+  string next_page_token = 2;
+  common.v1.Error error = 3;
+}
+
+message InterruptOperationRequest {
+  common.v1.OperationId operation_id = 1;
+}
+
+message InterruptOperationResponse {
+  oneof result {
+    Operation operation = 1;
+    common.v1.Error error = 2;
+  }
+}

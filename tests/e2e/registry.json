@@ -1,0 +1,18 @@
+[
+  {
+    "schema_version": 1,
+    "version": "p21-a",
+    "entries": [
+      { "platform": "telegram", "address": "@P21Alpha", "source": "701" },
+      { "platform": "telegram", "address": "@P21Beta", "source": "702" },
+      { "platform": "telegram", "address": "@P21Empty", "source": "703" }
+    ]
+  },
+  {
+    "schema_version": 1,
+    "version": "p21-b",
+    "entries": [
+      { "platform": "telegram", "address": "@P21Unavailable", "source": "704" }
+    ]
+  }
+]

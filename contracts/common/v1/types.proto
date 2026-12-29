@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package common.v1;
+
+message RequestId {
+  string value = 1;
+}
+
+message RegistryVersion {
+  string value = 1;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_INVALID_ARGUMENT = 1;
+  ERROR_CODE_NOT_FOUND = 2;
+  ERROR_CODE_ALREADY_EXISTS = 3;
+  ERROR_CODE_INTERNAL = 4;
+  ERROR_CODE_UNAVAILABLE = 5;
+  ERROR_CODE_DEADLINE_EXCEEDED = 6;
+}
+
+message Error {
+  ErrorCode code = 1;
+  string message = 2;
+}

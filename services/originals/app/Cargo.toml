@@ -1,0 +1,28 @@
+[package]
+name = "originals-app"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+originals-adapters = { path = "../adapters" }
+messaging = { path = "../../../crates/messaging" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+observability = { path = "../../../crates/observability" }
+
+[dev-dependencies]
+contracts = { path = "../../../crates/contracts" }
+sha2.workspace = true
+prost.workspace = true
+prost-types.workspace = true
+tokio-postgres = "0.7"
+originals-application = { path = "../application" }
+originals-domain = { path = "../domain" }
+serde_json.workspace = true
+uuid.workspace = true
+reqwest.workspace = true
+rust-s3.workspace = true
+file-storage = { path = "../../../crates/file-storage" }

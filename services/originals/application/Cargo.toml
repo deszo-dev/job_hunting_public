@@ -1,0 +1,16 @@
+[package]
+name = "originals-application"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+originals-domain = { path = "../domain" }
+sha2.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }

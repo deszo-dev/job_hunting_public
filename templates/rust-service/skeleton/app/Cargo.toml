@@ -1,0 +1,16 @@
+[package]
+name = "__service__-app"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+__service__-application = { path = "../application" }
+__service__-adapters = { path = "../adapters" }
+observability = { path = "../../../crates/observability" }
+config.workspace = true
+serde.workspace = true
+tracing.workspace = true

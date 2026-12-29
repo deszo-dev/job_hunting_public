@@ -1,0 +1,31 @@
+[package]
+name = "operations-adapters"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+operations-application = { path = "../application" }
+operations-domain = { path = "../domain" }
+contracts = { path = "../../../crates/contracts" }
+messaging = { path = "../../../crates/messaging" }
+async-nats.workspace = true
+futures-util.workspace = true
+prost.workspace = true
+prost-types.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "time", "sync"] }
+diesel.workspace = true
+diesel-async.workspace = true
+bigdecimal.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+diesel = { workspace = true, features = ["postgres"] }
+diesel_migrations.workspace = true
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
+uuid = { workspace = true, features = ["v4"] }

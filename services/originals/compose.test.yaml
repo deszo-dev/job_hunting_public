@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17.11-alpine3.23
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: originals_test
+    ports: ["127.0.0.1:${ORIGINALS_TEST_DB_PORT:-55453}:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "originals_test"]
+      interval: 2s
+      retries: 20
+  nats:
+    image: nats:2.15.4-alpine
+    ports: ["127.0.0.1:${ORIGINALS_TEST_NATS_PORT:-54253}:4222"]

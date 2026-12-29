@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+  - tests/e2e
+engineStrict: true
+ignoredBuiltDependencies:
+  - '@bufbuild/buf'

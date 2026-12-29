@@ -1,0 +1,11 @@
+version: v2
+clean: true
+plugins:
+  - local: [node, node_modules/ts-proto/protoc-gen-ts_proto]
+    out: packages/rpc-contracts/generated
+    opt:
+      - outputServices=none
+      - outputJsonMethods=false
+      - outputPartialMethods=false
+      - forceLong=bigint
+      - importSuffix=.js

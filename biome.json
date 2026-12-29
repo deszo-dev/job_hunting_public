@@ -1,0 +1,21 @@
+{
+  "files": {
+    "includes": [
+      "apps/**",
+      "packages/**",
+      "tests/typescript/**",
+      "tests/e2e/**",
+      "!!**/generated",
+      "!!**/dist",
+      "!!**/node_modules"
+    ]
+  },
+  "overrides": [
+    {
+      "includes": ["apps/bff/src/**/*.ts"],
+      "javascript": { "parser": { "unsafeParameterDecoratorsEnabled": true } }
+    }
+  ],
+  "formatter": { "indentStyle": "space", "lineEnding": "auto" },
+  "linter": { "rules": { "preset": "recommended" } }
+}

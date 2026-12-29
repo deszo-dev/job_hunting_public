@@ -1,0 +1,12 @@
+services:
+  sources:
+    image: sources:local
+    ports: ["127.0.0.1:9081:9081"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    environment:
+      SOURCES_DATABASE_URL: postgres://sources:${SOURCES_PASSWORD:?set SOURCES_PASSWORD}@postgres:5432/sources
+      SOURCES_NATS_URL: nats://nats:4222
