@@ -2,6 +2,8 @@
 
 [Спецификация](../../docs/specifications/original-storage.md) · [RPC v1](../../contracts/README.md)
 
+Синтетическая проверка ST-01–08 из корня — `python services/originals/app/tests/run_t8.py`. [Требования, измерения и ограничения T8](../../docs/research/telegram-t8/README.md).
+
 После применения всех миграций из adapters/migrations к отдельной БД задайте
 `ORIGINALS_DATABASE_URL` и `ORIGINALS_NATS_URL`, затем выполните
 `cargo run --locked -p originals-app`. Остановка по Ctrl+C завершает текущие запросы.

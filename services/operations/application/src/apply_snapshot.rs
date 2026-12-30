@@ -292,22 +292,26 @@ mod tests {
         writer.insert(id, Status::Pending, 0, Timestamp::UNIX_EPOCH);
         let use_case = ApplySnapshot::new(writer.clone());
 
+        let rev2 = snap(Status::Running, 2, 50, 2);
+        assert_eq!(
+            use_case.handle(incoming(id, rev2)).await?,
+            SnapshotDisposition::Applied
+        );
         let rev4 = snap(Status::Running, 4, 100, 6);
         assert_eq!(
             use_case.handle(incoming(id, rev4.clone())).await?,
             SnapshotDisposition::Applied
         );
 
-        let dup = snap(Status::Running, 4, 500, 99);
+        let older = snap(Status::Running, 3, 600, 1);
         assert_eq!(
-            use_case.handle(incoming(id, dup)).await?,
+            use_case.handle(incoming(id, older)).await?,
             SnapshotDisposition::IgnoredStaleOrFinal
         );
         assert_eq!(writer.get(id).ok_or("missing")?.snapshot, rev4);
-
-        let older = snap(Status::Running, 2, 600, 1);
+        let dup = snap(Status::Running, 4, 500, 99);
         assert_eq!(
-            use_case.handle(incoming(id, older)).await?,
+            use_case.handle(incoming(id, dup)).await?,
             SnapshotDisposition::IgnoredStaleOrFinal
         );
         assert_eq!(writer.get(id).ok_or("missing")?.snapshot, rev4);

@@ -312,7 +312,7 @@ async fn s9() -> Test {
             .success()
     );
     let outage = json!({"names":{"one":1001},"channels":{"1001":[[9,2000000000,"offline"]]},"documents":{"1001":{"9":{"id":99,"name":"new.doc","size":3}}}});
-    let s = run(c, outage, Failed).await?;
+    let s = run(c, outage.clone(), Failed).await?;
     assert_eq!(
         (s.messages_created, s.attachments_saved, s.attachments_bytes),
         (1, 0, 0)
@@ -330,6 +330,63 @@ async fn s9() -> Test {
         "s3_unavailable"
     );
     drop(originals_s3);
+
+    // S9: новый ручной запуск после восстановления S3, без правки позиций.
+    let container = format!("{name}-s3");
+    assert!(
+        Command::new("docker")
+            .args(["start", &container])
+            .status()?
+            .success()
+    );
+    let mapped = Command::new("docker")
+        .args(["port", &container, "9000"])
+        .output()?;
+    assert!(mapped.status.success());
+    let address = String::from_utf8(mapped.stdout)?
+        .trim()
+        .parse::<std::net::SocketAddr>()?;
+    assert!(address.ip().is_loopback());
+    let mut command = binary("originals");
+    command.env("ORIGINALS_S3_ENDPOINT", format!("http://{address}"));
+    timeout(Duration::from_secs(45), async {
+        while !Command::new("docker")
+            .args([
+                "exec",
+                &container,
+                "curl",
+                "-fs",
+                "--max-time",
+                "3",
+                "http://127.0.0.1:9000/health/ready",
+            ])
+            .stdout(Stdio::null())
+            .status()?
+            .success()
+        {
+            sleep(Duration::from_millis(500)).await;
+        }
+        Test::Ok(())
+    })
+    .await??;
+    let restored = start_storage(c, command).await?;
+    let retry = run(c, outage.clone(), Completed).await?;
+    assert_eq!(
+        (
+            retry.messages_received,
+            retry.messages_unchanged,
+            retry.attachments_saved,
+            retry.attachments_bytes
+        ),
+        (1, 1, 1, 3)
+    );
+    assert_eq!(
+        sql("telegram", "SELECT latest_message_id FROM telegram_channel")?,
+        "9"
+    );
+    assert_eq!(run(c, outage, Completed).await?.messages_received, 0);
+    assert_eq!(totals(c).await?, (9, 6, 20000042));
+    drop(restored);
 
     // Регрессия: opt-in text-only режим (skip) пропускает подходящие документы
     // без PrepareUpload/ConfirmAttachment даже при отсутствии S3.
@@ -389,7 +446,7 @@ async fn s9() -> Test {
         }
     }
     assert_eq!((put_seen, prepare_seen, confirm_seen), (1, 0, 0));
-    assert_eq!(totals(c).await?, (10, 5, 20000039));
+    assert_eq!(totals(c).await?, (10, 6, 20000042));
     assert_eq!(
         sql(
             "telegram",
