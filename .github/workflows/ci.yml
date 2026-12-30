@@ -28,6 +28,7 @@ jobs:
           pnpm install --frozen-lockfile
           rustup show active-toolchain
       - run: just check-docs
+      - run: python -m unittest discover -s docs/research/g04 -v
       - run: python templates/rust-service/check.py
       - name: Проверить схемы относительно базы PR
         env:
