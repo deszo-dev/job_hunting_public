@@ -41,6 +41,8 @@ impl HistoryEntry {
 
 #[allow(async_fn_in_trait)]
 pub trait Source: ChannelResolver {
+    /// Только локальная проверка peer текущей сессии, без сетевого запроса.
+    async fn has_peer(&self, id: ChannelId) -> Result<bool, Error>;
     fn now(&self) -> i64;
     async fn page(
         &self,
@@ -63,6 +65,35 @@ pub struct CachedLookup {
     pub result: LookupResult,
     pub bound_channel_id: Option<ChannelId>,
     pub reusable: bool,
+}
+
+/// Для ответа по имени сохраняем ожидаемую привязку отдельно от владельца.
+/// Алиас, установленный по ID, наследует время проверки этого ID.
+#[derive(Clone, Copy)]
+pub enum LookupOrigin {
+    Rpc { expected: Option<ChannelId> },
+    Alias(ChannelId),
+}
+
+impl LookupOrigin {
+    pub fn expected(self) -> Option<ChannelId> {
+        match self {
+            Self::Rpc { expected } => expected,
+            Self::Alias(id) => Some(id),
+        }
+    }
+}
+
+impl CachedLookup {
+    async fn usable_with(&self, source: &impl Source) -> Result<bool, Error> {
+        if !self.reusable {
+            return Ok(false);
+        }
+        match &self.result {
+            LookupResult::Channel(channel) => source.has_peer(channel.channel_id).await,
+            _ => Ok(true),
+        }
+    }
 }
 
 #[allow(async_fn_in_trait)]
@@ -93,6 +124,7 @@ pub trait Executor {
         version: &str,
         target: &AddressTarget,
         result: &LookupResult,
+        origin: LookupOrigin,
     ) -> Result<(), Error>;
     async fn record(
         &mut self,
@@ -104,6 +136,7 @@ pub trait Executor {
 
 struct Job<'a, P> {
     port: &'a mut P,
+    resolved_ids: std::collections::BTreeMap<ChannelId, LookupResult>,
     progress: Progress,
     attachments_mode: AttachmentsMode,
     reconciled: std::collections::BTreeSet<(String, i64)>,
@@ -361,16 +394,7 @@ impl<P: Executor> Job<'_, P> {
         let mut inputs = self.port.registry(version).await?;
         // Закреплённый source_id имеет приоритет. Локально установленная
         // связь применяется только для той же версии реестра и адреса.
-        for input in &mut inputs {
-            if input.expected_channel_id.is_none()
-                && let Ok(target @ AddressTarget::Username(_)) =
-                    parse_address(&input.original_address)
-                && let Some(cached) = self.port.resolution_lookup(version, &target).await?
-            {
-                input.expected_channel_id = cached.bound_channel_id;
-            }
-        }
-        let expected = inputs
+        let mut expected: std::collections::BTreeMap<_, _> = inputs
             .iter()
             .filter_map(|input| {
                 match (
@@ -382,6 +406,30 @@ impl<P: Executor> Job<'_, P> {
                 }
             })
             .collect();
+        // Явные ID сохраняем в каждой строке: resolve_registry отклонит их
+        // конфликт до первого lookup. Кеш учитываем только для незаданных целей.
+        for input in &mut inputs {
+            if input.expected_channel_id.is_some() {
+                continue;
+            }
+            let Ok(AddressTarget::Username(name)) = parse_address(&input.original_address) else {
+                continue;
+            };
+            // Не назначаем дубликату произвольный ID при конфликте.
+            // Для единственной явной привязки resolve_registry сам объединит строки.
+            let std::collections::btree_map::Entry::Vacant(binding) = expected.entry(name) else {
+                continue;
+            };
+            if let Some(id) = self
+                .port
+                .resolution_lookup(version, &AddressTarget::Username(binding.key().clone()))
+                .await?
+                .and_then(|lookup| lookup.bound_channel_id)
+            {
+                input.expected_channel_id = Some(id);
+                binding.insert(id);
+            }
+        }
         self.progress.resolving.clone_from(&inputs);
         let registry = resolve_registry(
             &Guarded {
@@ -430,18 +478,30 @@ impl<P: Executor> Job<'_, P> {
         source: &impl Source,
         id: ChannelId,
     ) -> Result<LookupResult, Error> {
+        // Внутри одного прохода используем и временные отказы, в том числе
+        // когда resolve_registry возвращается к ID после NotFound по имени.
+        if let Some(result) = self.resolved_ids.get(&id) {
+            return Ok(result.clone());
+        }
         let target = AddressTarget::ChannelId(id);
         if let Some(cached) = self.port.resolution_lookup(version, &target).await?
-            && cached.reusable
+            && cached.usable_with(source).await?
         {
+            self.resolved_ids.insert(id, cached.result.clone());
             return Ok(cached.result);
         }
         let result = self
             .telegram(async || source.resolve_channel_id(id).await)
             .await?;
         self.port
-            .remember_resolution(version, &target, &result)
+            .remember_resolution(
+                version,
+                &target,
+                &result,
+                LookupOrigin::Rpc { expected: Some(id) },
+            )
             .await?;
+        self.resolved_ids.insert(id, result.clone());
         Ok(result)
     }
 
@@ -455,7 +515,7 @@ impl<P: Executor> Job<'_, P> {
         let target = AddressTarget::Username(name.clone());
         let cached = self.port.resolution_lookup(version, &target).await?;
         if let Some(cached) = &cached
-            && cached.reusable
+            && cached.usable_with(source).await?
         {
             return Ok(cached.result.clone());
         }
@@ -471,7 +531,7 @@ impl<P: Executor> Job<'_, P> {
                 && channel.matches_username(name)
             {
                 self.port
-                    .remember_resolution(version, &target, &result)
+                    .remember_resolution(version, &target, &result, LookupOrigin::Alias(id))
                     .await?;
                 return Ok(result);
             }
@@ -480,7 +540,7 @@ impl<P: Executor> Job<'_, P> {
             .telegram(async || source.resolve_username(name).await)
             .await?;
         self.port
-            .remember_resolution(version, &target, &result)
+            .remember_resolution(version, &target, &result, LookupOrigin::Rpc { expected })
             .await?;
         Ok(result)
     }
@@ -523,6 +583,7 @@ pub async fn execute_with_mode(
 ) -> Result<(), Error> {
     let mut job = Job {
         port,
+        resolved_ids: Default::default(),
         progress: Progress {
             attachments_mode,
             ..Progress::default()

@@ -11,7 +11,7 @@ use diesel::{
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use telegram_application::{
     Error,
-    load::{CachedLookup, PendingFile},
+    load::{CachedLookup, LookupOrigin, PendingFile},
     registry::LookupResult,
 };
 use telegram_domain::{
@@ -117,7 +117,9 @@ impl Store {
             present: bool,
         }
         let claim = sql_query(
-            "WITH stamp AS MATERIALIZED (SELECT clock_timestamp() AS t),
+            "WITH locked AS MATERIALIZED (
+                 SELECT singleton FROM telegram_account WHERE singleton FOR UPDATE
+             ), stamp AS MATERIALIZED (SELECT clock_timestamp() AS t FROM locked),
              claimed AS (
                 UPDATE telegram_account
                 SET next_rpc_not_before = stamp.t + make_interval(secs => $1)
@@ -126,7 +128,7 @@ impl Store {
                 RETURNING 1
              )
              SELECT EXISTS(SELECT 1 FROM claimed) AS claimed,
-                 EXISTS(SELECT 1 FROM telegram_account WHERE singleton) AS present",
+                 EXISTS(SELECT 1 FROM locked) AS present",
         )
         .bind::<Double, _>(f64::from(interval_seconds))
         .get_result::<Claim>(&mut self.0)
@@ -186,23 +188,34 @@ impl Store {
         version: &str,
         target: &AddressTarget,
         result: &LookupResult,
+        origin: LookupOrigin,
     ) -> Result<(), Error> {
-        let binding = match result {
+        let expected = origin.expected().map(ChannelId::as_i64);
+        let observed = match result {
             LookupResult::Channel(channel) => Some(channel.channel_id.as_i64()),
             _ => None,
         };
+        let via = match origin {
+            LookupOrigin::Rpc { .. } => None,
+            LookupOrigin::Alias(id) => Some(resolution_cache::key(&AddressTarget::ChannelId(id))),
+        };
         sql_query(
             "INSERT INTO telegram_resolution_lookup(registry_version,target,result,bound_channel_id,checked_at,needs_refresh)
-             VALUES ($1,$2,$3::jsonb,$4,clock_timestamp(),false)
+             VALUES ($1,$2,$3::jsonb,COALESCE($4,$5),
+               CASE WHEN $6::text IS NULL THEN clock_timestamp()
+                    ELSE (SELECT checked_at FROM telegram_resolution_lookup
+                          WHERE registry_version=$1 AND target=$6) END,false)
              ON CONFLICT (registry_version,target) DO UPDATE SET
                result=excluded.result,
-               bound_channel_id=COALESCE(telegram_resolution_lookup.bound_channel_id,excluded.bound_channel_id),
+               bound_channel_id=COALESCE($4,telegram_resolution_lookup.bound_channel_id,excluded.bound_channel_id),
                checked_at=excluded.checked_at,needs_refresh=false",
         )
         .bind::<Text, _>(version)
         .bind::<Text, _>(resolution_cache::key(target))
         .bind::<Text, _>(resolution_cache::encode(result)?)
-        .bind::<Nullable<BigInt>, _>(binding)
+        .bind::<Nullable<BigInt>, _>(expected)
+        .bind::<Nullable<BigInt>, _>(observed)
+        .bind::<Nullable<Text>, _>(via)
         .execute(&mut self.0).await.map(|_| ()).map_err(|_| Error::Storage)
     }
 

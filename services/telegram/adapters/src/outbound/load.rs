@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::time::{Duration, SystemTime};
 use telegram_application::{
     Error,
-    load::{self, CachedLookup, Executor, FileError, Page, Source, Transfer, Upload},
+    load::{self, CachedLookup, Executor, FileError, LookupOrigin, Page, Source, Transfer, Upload},
     registry::LookupResult,
 };
 use telegram_domain::{
@@ -319,10 +319,11 @@ impl Executor for Run<'_> {
         version: &str,
         target: &AddressTarget,
         result: &LookupResult,
+        origin: LookupOrigin,
     ) -> Result<(), Error> {
         self.worker
             .db
-            .remember_resolution(version, target, result)
+            .remember_resolution(version, target, result, origin)
             .await
     }
 

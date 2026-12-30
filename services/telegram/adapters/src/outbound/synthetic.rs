@@ -90,6 +90,9 @@ impl ChannelResolver for Fixture {
     }
 }
 impl Source for Fixture {
+    async fn has_peer(&self, _: ChannelId) -> Result<bool, Error> {
+        Ok(true)
+    }
     fn now(&self) -> i64 {
         2_000_000_000
     }
