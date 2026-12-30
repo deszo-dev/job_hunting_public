@@ -46,6 +46,7 @@ struct Fake {
     reuse_lookup: bool,
     expected_id: Option<ChannelId>,
     duplicate: Option<RegistryInputEntry>,
+    numeric_first: bool,
     snapshots: Vec<(u64, Status, u64)>,
 }
 impl Fake {
@@ -60,6 +61,7 @@ impl Fake {
             reuse_lookup: true,
             expected_id: ChannelId::new(42),
             duplicate: None,
+            numeric_first: false,
             snapshots: vec![],
         }
     }
@@ -72,6 +74,9 @@ impl Executor for Fake {
             expected_channel_id: self.expected_id,
         }];
         entries.extend(self.duplicate.clone());
+        if self.numeric_first {
+            entries.reverse();
+        }
         Ok(entries)
     }
     async fn position(&mut self, _: ChannelId) -> Result<Option<Position>, Error> {
@@ -817,6 +822,7 @@ async fn review_duplicate_keeps_registry_binding_across_owner_change() -> Result
 struct ColdSession {
     peer: std::cell::Cell<bool>,
     denied: bool,
+    id_error: Option<LookupResult>,
     id_calls: std::cell::Cell<u32>,
 }
 impl ChannelResolver for ColdSession {
@@ -829,6 +835,12 @@ impl ChannelResolver for ColdSession {
     }
     async fn resolve_channel_id(&self, _: ChannelId) -> Result<LookupResult, Error> {
         self.id_calls.set(self.id_calls.get() + 1);
+        if self.peer.get() {
+            return channel(42, "old");
+        }
+        if let Some(error) = &self.id_error {
+            return Ok(error.clone());
+        }
         Ok(if self.denied {
             LookupResult::AccessDenied
         } else {
@@ -906,5 +918,70 @@ async fn latest_of_server_and_preventive_deadlines_controls_retries() -> Result<
             ]
         );
     }
+    Ok(())
+}
+
+fn cold_registry(numeric_first: bool) -> Fake {
+    let mut port = Fake::new(Instant::now());
+    port.numeric_first = numeric_first;
+    port.duplicate = Some(RegistryInputEntry {
+        original_address: "42".into(),
+        expected_channel_id: None,
+    });
+    port
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_session_username_restores_following_numeric_address() -> Result<(), Error> {
+    for error in [
+        LookupResult::AccessHashUnavailable,
+        LookupResult::AccessDenied,
+        LookupResult::NotFound,
+    ] {
+        let mut port = cold_registry(false);
+        let source = ColdSession {
+            id_error: Some(error.clone()),
+            ..Default::default()
+        };
+        execute(&mut port, "pinned", &source).await?;
+        assert_eq!(
+            port.snapshots.last(),
+            Some(&(0, Status::Completed, 1)),
+            "{error:?}"
+        );
+        assert_eq!(source.id_calls.get(), 1);
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_session_numeric_first_keeps_its_original_outcome() -> Result<(), Error> {
+    let mut port = cold_registry(true);
+    let source = ColdSession::default();
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(port.snapshots.last(), Some(&(0, Status::Partial, 2)));
+    assert!(source.peer.get());
+    assert_eq!(source.id_calls.get(), 1);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_session_new_owner_does_not_restore_expected_id() -> Result<(), Error> {
+    let mut port = cold_registry(false);
+    let id = ChannelId::new(42).ok_or(Error::Input)?;
+    port.lookup_cache.insert(
+        ("pinned".into(), AddressTarget::ChannelId(id)),
+        LookupResult::NotFound,
+    );
+    let source = Revalidation {
+        name_for_id: "renamed",
+        owner_of_name: 99,
+        calls: RefCell::default(),
+    };
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(*source.calls.borrow(), ["username"]);
+    assert_eq!(port.snapshots.last(), Some(&(0, Status::Partial, 2)));
+    let old = AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?);
+    assert_eq!(port.lookup_bindings[&("pinned".into(), old)], id);
     Ok(())
 }

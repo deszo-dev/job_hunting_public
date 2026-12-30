@@ -542,6 +542,15 @@ impl<P: Executor> Job<'_, P> {
         self.port
             .remember_resolution(version, &target, &result, LookupOrigin::Rpc { expected })
             .await?;
+        // ResolveUsername мог восстановить peer после отказа по ID. Учитываем
+        // только фактического владельца и не меняем время проверки ID в БД.
+        if let LookupResult::Channel(channel) = &result
+            && let Some(previous) = self.resolved_ids.get_mut(&channel.channel_id)
+            && !matches!(previous, LookupResult::Channel(_))
+            && source.has_peer(channel.channel_id).await?
+        {
+            *previous = result.clone();
+        }
         Ok(result)
     }
 }
