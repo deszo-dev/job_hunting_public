@@ -1,7 +1,7 @@
+import unittest
 from fractions import Fraction
 from itertools import combinations
 from random import Random
-import unittest
 
 from cover import candidates, exact, fit, greedy
 
