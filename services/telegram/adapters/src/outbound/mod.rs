@@ -168,6 +168,23 @@ pub async fn run(
 }
 
 pub async fn serve(id: i32, url: &str, nats: &str, addr: &str) -> Result<(), Error> {
+    serve_with_mode(
+        id,
+        url,
+        nats,
+        addr,
+        telegram_domain::load::AttachmentsMode::Enabled,
+    )
+    .await
+}
+
+pub async fn serve_with_mode(
+    id: i32,
+    url: &str,
+    nats: &str,
+    addr: &str,
+    attachments_mode: telegram_domain::load::AttachmentsMode,
+) -> Result<(), Error> {
     let dir = Path::new("/var/lib/telegram-session/private");
     let _guard = lock(dir)?;
     let db = dir.join("telegram.session");
@@ -182,7 +199,7 @@ pub async fn serve(id: i32, url: &str, nats: &str, addr: &str) -> Result<(), Err
     // Даже первый lookup идёт через устойчивую очередь. Отдельной проверки
     // is_authorized вне этой очереди нет.
     let result = tokio::select! {
-        result=crate::inbound::load::serve(url,nats,addr,&source)=>result,
+        result=crate::inbound::load::serve_with_mode(url,nats,addr,&source,attachments_mode)=>result,
         _=&mut job=>return Err(Error::Runner),
     };
     handle.quit();

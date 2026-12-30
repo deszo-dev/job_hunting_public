@@ -1,0 +1,97 @@
+# Изолированный локальный стенд T7 (одноканальный реальный прогон из WebApp).
+# Переменные окружения и путь к telegram.env передаются только локально вне Git.
+# Останавливайте контейнеры командой `docker compose down` БЕЗ `--volumes`,
+# чтобы локальные данные оставались на диске вне репозитория.
+services:
+  postgres:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      OPERATIONS_PASSWORD: ${OPERATIONS_PASSWORD:?}
+      SOURCES_PASSWORD: ${SOURCES_PASSWORD:?}
+      ORIGINALS_PASSWORD: ${ORIGINALS_PASSWORD:?}
+      TELEGRAM_PASSWORD: ${TELEGRAM_PASSWORD:?}
+    ports: ["127.0.0.1::5432"]
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/10-services.sql:ro
+    labels:
+      io.deszo.project: job-hunting-t7
+      io.deszo.retention: evidence
+    logging: { driver: none }
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=$$TELEGRAM_PASSWORD psql -h 127.0.0.1 -U telegram -d telegram -c 'SELECT 1'",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  nats:
+    image: nats:2.15.4-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
+    command: ["-js", "-sd", "/data", "-m", "8222", "--name", "${T7_NATS_NAME:?}"]
+    ports: ["127.0.0.1::4222"]
+    volumes: ["jetstream:/data"]
+    labels:
+      io.deszo.project: job-hunting-t7
+      io.deszo.retention: evidence
+    logging: { driver: none }
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-qO-",
+          "http://127.0.0.1:8222/healthz?js-enabled-only=true",
+        ]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  telegram:
+    profiles: ["worker"]
+    command: ["serve"]
+    image: ${T7_TELEGRAM_IMAGE:?}
+    build:
+      context: ..
+      dockerfile: services/telegram/Dockerfile
+    env_file:
+      - ${T7_TG_ENV_FILE:?}
+    environment:
+      TELEGRAM_DATABASE_URL: postgres://telegram:${TELEGRAM_PASSWORD:?}@postgres:5432/telegram
+      TELEGRAM_NATS_URL: nats://nats:4222
+      TELEGRAM_READINESS_ADDR: 0.0.0.0:9083
+      TELEGRAM_ATTACHMENTS_MODE: skip
+    ports: ["127.0.0.1::9083"]
+    volumes:
+      - telegram-session:/var/lib/telegram-session
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: none
+    labels:
+      io.deszo.project: job-hunting-t7
+      io.deszo.retention: ephemeral
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+
+volumes:
+  postgres:
+    labels:
+      io.deszo.project: job-hunting-t7
+      io.deszo.retention: evidence
+  jetstream:
+    labels:
+      io.deszo.project: job-hunting-t7
+      io.deszo.retention: evidence
+  telegram-session:
+    external: true
+    name: ${T7_SESSION_VOLUME:?}

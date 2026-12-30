@@ -14,18 +14,28 @@ fn sql(db: &str, query: &str) -> Test<String> {
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 async fn worker(fixture: Value) -> Test<Service> {
-    worker_at(fixture, env::var("TELEGRAM_NATS_URL")?).await
+    worker_with_mode(fixture, env::var("TELEGRAM_NATS_URL")?, None).await
 }
 async fn worker_at(fixture: Value, nats: String) -> Test<Service> {
-    let mut svc = Service(
-        binary("telegram")
-            .arg("serve-synthetic")
-            .env("TELEGRAM_NATS_URL", nats)
-            .env_remove("ORIGINALS_S3_ACCESS_KEY")
-            .env_remove("ORIGINALS_S3_SECRET_KEY")
-            .env("TELEGRAM_FIXTURE", fixture.to_string())
-            .spawn()?,
-    );
+    worker_with_mode(fixture, nats, None).await
+}
+async fn worker_with_mode(
+    fixture: Value,
+    nats: String,
+    attachments_mode: Option<&str>,
+) -> Test<Service> {
+    let mut cmd = binary("telegram");
+    cmd.arg("serve-synthetic")
+        .env("TELEGRAM_NATS_URL", nats)
+        .env_remove("ORIGINALS_S3_ACCESS_KEY")
+        .env_remove("ORIGINALS_S3_SECRET_KEY")
+        .env("TELEGRAM_FIXTURE", fixture.to_string());
+    if let Some(mode) = attachments_mode {
+        cmd.env("TELEGRAM_ATTACHMENTS_MODE", mode);
+    } else {
+        cmd.env_remove("TELEGRAM_ATTACHMENTS_MODE");
+    }
+    let mut svc = Service(cmd.spawn()?);
     let address = env::var("TELEGRAM_READINESS_ADDR")?;
     for _ in 0..200 {
         assert!(svc.0.try_wait()?.is_none());

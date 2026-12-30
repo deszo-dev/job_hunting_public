@@ -110,6 +110,7 @@ async fn filtered_media_only_increments_filtered_count() -> Result<(), Error> {
     let mut job = Job {
         port: &mut port,
         progress: Progress::default(),
+        attachments_mode: AttachmentsMode::Enabled,
         reconciled: Default::default(),
         last: now,
         changed: false,
@@ -124,6 +125,223 @@ async fn filtered_media_only_increments_filtered_count() -> Result<(), Error> {
         (0, 0)
     );
     assert!(unit.file_gaps.is_empty());
+    Ok(())
+}
+
+struct AttachmentScript {
+    doc_calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    pages_served: std::cell::Cell<bool>,
+}
+impl ChannelResolver for AttachmentScript {
+    async fn resolve_username(&self, _: &Username) -> Result<LookupResult, Error> {
+        Ok(LookupResult::Channel(ResolvedChannel {
+            channel_id: ChannelId::new(1001).ok_or(Error::Input)?,
+            title: None,
+            canonical_username: None,
+            active_usernames: vec![],
+        }))
+    }
+    async fn resolve_channel_id(&self, channel_id: ChannelId) -> Result<LookupResult, Error> {
+        Ok(LookupResult::Channel(ResolvedChannel {
+            channel_id,
+            title: None,
+            canonical_username: None,
+            active_usernames: vec![],
+        }))
+    }
+}
+impl Source for AttachmentScript {
+    fn now(&self) -> i64 {
+        2_000_000_000
+    }
+    async fn page(
+        &self,
+        _: ChannelId,
+        _: Option<i64>,
+        _: Option<i32>,
+    ) -> Result<Vec<HistoryEntry>, Error> {
+        if self.pages_served.replace(true) {
+            return Ok(vec![]);
+        }
+        let calls = std::sync::Arc::clone(&self.doc_calls);
+        let eligible_body = br#"{"format_version":1,"message":{"id":10,"document":{"name":"notes.pdf","mime":"application/pdf","size":3}}}"#.to_vec();
+        let filtered_body = br#"{"format_version":1,"message":{"id":9,"media":"photo"}}"#.to_vec();
+        Ok(vec![
+            HistoryEntry::Present(Message {
+                attachment: Some(Attachment::File {
+                    document: Document {
+                        id: 77,
+                        name: "notes.pdf".into(),
+                        mime: "application/pdf".into(),
+                        size: 3,
+                    },
+                    read: Box::new(move |_| {
+                        calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        Box::pin(async { Ok(vec![42; 3]) })
+                    }),
+                }),
+                id: 10,
+                date: 2_000_000_000,
+                edit_date: None,
+                body: Some(eligible_body),
+            }),
+            HistoryEntry::Present(Message {
+                attachment: Some(Attachment::Filtered),
+                id: 9,
+                date: 1_999_999_999,
+                edit_date: None,
+                body: Some(filtered_body),
+            }),
+        ])
+    }
+}
+
+struct AttachmentFake {
+    skip_mode: bool,
+    stored_bodies: RefCell<Vec<Vec<u8>>>,
+    upload_calls: std::cell::Cell<usize>,
+    confirm_calls: std::cell::Cell<usize>,
+    last_status: Option<Status>,
+    last_mode: Option<AttachmentsMode>,
+    last_counts: Option<(u64, u64, u64, u64, usize)>,
+}
+impl AttachmentFake {
+    fn new(skip_mode: bool) -> Self {
+        Self {
+            skip_mode,
+            stored_bodies: RefCell::default(),
+            upload_calls: std::cell::Cell::new(0),
+            confirm_calls: std::cell::Cell::new(0),
+            last_status: None,
+            last_mode: None,
+            last_counts: None,
+        }
+    }
+}
+impl Executor for AttachmentFake {
+    async fn registry(&self, version: &str) -> Result<Vec<RegistryInputEntry>, Error> {
+        assert_eq!(version, "pinned");
+        Ok(vec![RegistryInputEntry {
+            original_address: "@chan".into(),
+            expected_channel_id: ChannelId::new(1001),
+        }])
+    }
+    async fn position(&mut self, _: ChannelId) -> Result<Option<Position>, Error> {
+        Ok(None)
+    }
+    async fn put(&self, _: ChannelId, message: &Message) -> (Write, Option<String>) {
+        if let Some(body) = &message.body {
+            self.stored_bodies.borrow_mut().push(body.clone());
+        }
+        (
+            Write::Created,
+            Some("00000000-0000-4000-8000-000000000001".into()),
+        )
+    }
+    async fn pending_files(&mut self, _: ChannelId) -> Result<Vec<PendingFile>, Error> {
+        if self.skip_mode {
+            unreachable!("pending_files must not be called in skip mode");
+        }
+        Ok(vec![])
+    }
+    async fn resume_file(&mut self, _: &str, _: i64) -> Result<Transfer, FileError> {
+        if self.skip_mode {
+            unreachable!("resume_file must not be called in skip mode");
+        }
+        Ok(Transfer::New)
+    }
+    async fn upload(&self, _: &str, data: &[u8]) -> Result<Upload, FileError> {
+        if self.skip_mode {
+            unreachable!("upload must not be called in skip mode");
+        }
+        self.upload_calls.set(self.upload_calls.get() + 1);
+        Ok(Upload {
+            file_id: "originals/test/1".into(),
+            sha256: vec![1; 32],
+            size: data.len() as u64,
+        })
+    }
+    async fn confirm_file(
+        &mut self,
+        _: &str,
+        _: (ChannelId, i32),
+        _: &Document,
+        _: Upload,
+    ) -> Result<(), FileError> {
+        if self.skip_mode {
+            unreachable!("confirm_file must not be called in skip mode");
+        }
+        self.confirm_calls.set(self.confirm_calls.get() + 1);
+        Ok(())
+    }
+    async fn defer_account(&mut self, _: Option<u32>) -> Result<(), Error> {
+        Ok(())
+    }
+    async fn account_paused(&mut self) -> Result<bool, Error> {
+        Ok(false)
+    }
+    async fn record(
+        &mut self,
+        status: Status,
+        p: &Progress,
+        _: Option<&Page>,
+    ) -> Result<(), Error> {
+        self.last_status = Some(status);
+        self.last_mode = Some(p.attachments_mode);
+        if let Some(u) = p.units.first() {
+            self.last_counts = Some((
+                u.counts.attachments_skipped,
+                u.counts.attachments_filtered,
+                u.counts.attachments_saved,
+                u.counts.attachments_bytes,
+                u.file_gaps.len(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn skip_attachments_mode_skips_eligible_documents_without_download_or_upload()
+-> Result<(), Error> {
+    let download_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let source = AttachmentScript {
+        doc_calls: std::sync::Arc::clone(&download_calls),
+        pages_served: std::cell::Cell::new(false),
+    };
+    let mut port = AttachmentFake::new(true);
+    execute_with_mode(&mut port, "pinned", &source, AttachmentsMode::Skip).await?;
+    assert_eq!(port.last_status, Some(Status::Completed));
+    assert_eq!(port.last_mode, Some(AttachmentsMode::Skip));
+    assert_eq!(download_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(port.upload_calls.get(), 0);
+    assert_eq!(port.confirm_calls.get(), 0);
+    assert_eq!(port.last_counts, Some((1, 1, 0, 0, 0)));
+    let bodies = port.stored_bodies.borrow();
+    assert_eq!(bodies.len(), 2);
+    assert!(
+        std::str::from_utf8(&bodies[0])
+            .ok()
+            .is_some_and(|s| s.contains("notes.pdf"))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn default_attachments_mode_downloads_and_confirms_eligible_document() -> Result<(), Error> {
+    let download_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let source = AttachmentScript {
+        doc_calls: std::sync::Arc::clone(&download_calls),
+        pages_served: std::cell::Cell::new(false),
+    };
+    let mut port = AttachmentFake::new(false);
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(port.last_status, Some(Status::Completed));
+    assert_eq!(port.last_mode, Some(AttachmentsMode::Enabled));
+    assert_eq!(download_calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(port.upload_calls.get(), 1);
+    assert_eq!(port.confirm_calls.get(), 1);
+    assert_eq!(port.last_counts, Some((0, 1, 1, 3, 0)));
     Ok(())
 }
 

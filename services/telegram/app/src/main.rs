@@ -27,6 +27,15 @@ fn write_text_file(path: &Path, content: &str) -> Result<(), Error> {
     fs::write(path, format!("{content}\n")).map_err(|_| Error::Storage)
 }
 
+fn read_attachments_mode() -> Result<inbound::AttachmentsMode, Error> {
+    let raw = match env::var("TELEGRAM_ATTACHMENTS_MODE") {
+        Ok(value) => Some(value),
+        Err(env::VarError::NotPresent) => None,
+        Err(env::VarError::NotUnicode(_)) => return Err(Error::Configuration),
+    };
+    inbound::parse_attachments_mode(raw.as_deref())
+}
+
 async fn run() -> Result<(), Error> {
     match inbound::command()? {
         mode @ (CliCommand::ServeSynthetic | CliCommand::Serve) => {
@@ -34,14 +43,15 @@ async fn run() -> Result<(), Error> {
             let url = get("TELEGRAM_DATABASE_URL")?;
             let nats = get("TELEGRAM_NATS_URL")?;
             let addr = get("TELEGRAM_READINESS_ADDR")?;
+            let attachments_mode = read_attachments_mode()?;
             if mode == CliCommand::Serve {
                 let (id, _) = read_api_credentials()?;
-                outbound::serve(id, &url, &nats, &addr).await
+                outbound::serve_with_mode(id, &url, &nats, &addr, attachments_mode).await
             } else {
                 let scenario = env::var("TELEGRAM_SCENARIO").unwrap_or_else(|_| "normal".into());
                 let data = env::var("TELEGRAM_FIXTURE").ok();
                 let fixture = outbound::synthetic::Fixture::new(&scenario, data.as_deref())?;
-                inbound::load::serve(&url, &nats, &addr, &fixture).await
+                inbound::load::serve_with_mode(&url, &nats, &addr, &fixture, attachments_mode).await
             }
         }
         CliCommand::Auth(command) => {

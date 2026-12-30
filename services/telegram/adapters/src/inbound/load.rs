@@ -22,6 +22,7 @@ use prost::Message;
 use prost_types::Timestamp;
 use std::time::SystemTime;
 use telegram_application::{Error, load::Source};
+use telegram_domain::load::AttachmentsMode;
 use tokio::{io::AsyncWriteExt, net::TcpListener};
 use uuid::Uuid;
 
@@ -158,6 +159,16 @@ async fn readiness(listener: TcpListener) -> Result<(), Error> {
 }
 
 pub async fn serve(url: &str, nats: &str, addr: &str, source: &impl Source) -> Result<(), Error> {
+    serve_with_mode(url, nats, addr, source, AttachmentsMode::Enabled).await
+}
+
+pub async fn serve_with_mode(
+    url: &str,
+    nats: &str,
+    addr: &str,
+    source: &impl Source,
+    attachments_mode: AttachmentsMode,
+) -> Result<(), Error> {
     let mut db = Store::open(url).await?;
     db.lock().await?;
     let connection = messaging::connect(nats).await.map_err(|_| Error::Rpc)?;
@@ -166,7 +177,7 @@ pub async fn serve(url: &str, nats: &str, addr: &str, source: &impl Source) -> R
     let consumer = messaging::consumer(&js, "COMMANDS", "telegram", "cmd.telegram.v1.load")
         .await
         .map_err(|_| Error::Rpc)?;
-    let mut worker = Worker::new(db, c.clone(), js);
+    let mut worker = Worker::new_with_mode(db, c.clone(), js, attachments_mode);
     worker.recover().await?;
     let intake = Store::open(url).await?;
     let guard = Store::open(url).await?;
