@@ -204,6 +204,14 @@ async fn history() -> Test {
     assert_eq!(run(c, data.clone(), Completed).await?.messages_received, 0);
     let a: PutResponse = messaging::request(c, "rpc.originals.v1.put", &k, None).await?;
     assert_eq!(a.outcome(), PutOutcome::Unchanged);
+    assert_eq!(
+        sql(
+            "originals",
+            "SELECT string_agg(external_id, ',' ORDER BY external_id::int), sum(update_count)
+            FROM originals WHERE source='1001'"
+        )?,
+        "1,40,42,43,45|0"
+    );
     data["channels"]["1001"][3][2] = json!("edited");
     assert_eq!(run(c, data.clone(), Completed).await?.messages_received, 0);
     body["message"]["text"] = json!("edited");
@@ -229,11 +237,33 @@ async fn history() -> Test {
         (summary.originals, summary.updates, summary.sources),
         (8, 1, 3)
     );
+    assert_eq!(
+        sql(
+            "originals",
+            "SELECT string_agg(external_id, ',' ORDER BY external_id::int),
+            sum(update_count) FILTER (WHERE external_id='42') FROM originals WHERE source='1001'"
+        )?,
+        "1,40,42,43,45,50|1"
+    );
+    let old_position = "SELECT latest_message_id,history_completed,last_sync_at FROM telegram_channel WHERE source_id=1004";
+    let before = sql("telegram", old_position)?;
+    assert!(before.starts_with("1|t|"));
+    data["channels"]["1002"] = json!([[43, 2000000000, "available"], [42, 1999999998, "two"]]);
     data["names"]["one"] = json!(9001);
     data["names"]["two"] = Value::Null;
     data["denied"] = json!([1004]);
     let s = run(c, data, PartiallyCompleted).await?;
-    assert_eq!((s.channels_failed, s.channels_empty), (2, 3));
+    assert_eq!(
+        (s.channels_failed, s.channels_empty, s.messages_created),
+        (2, 2, 1)
+    );
+    assert_eq!(sql("telegram", old_position)?, before);
+    let preserved = sql(
+        "originals",
+        "SELECT source,external_id FROM originals
+         WHERE source='1004' OR (source='1002' AND external_id='43') ORDER BY source",
+    )?;
+    assert_eq!(preserved.lines().collect::<Vec<_>>(), ["1002|43", "1004|1"]);
     assert_eq!(
         sql(
             "telegram",
@@ -403,9 +433,9 @@ async fn recovery(c: &Client) -> Test {
     assert_eq!(
         sql(
             "originals",
-            "SELECT count(*),sum(update_count) FROM originals WHERE source='2001'"
+            "SELECT count(*),count(DISTINCT external_id::int),min(external_id::int),max(external_id::int),sum(update_count) FROM originals WHERE source='2001'"
         )?,
-        "304|0"
+        "304|304|1|304|0"
     );
     assert_eq!(
         sql(

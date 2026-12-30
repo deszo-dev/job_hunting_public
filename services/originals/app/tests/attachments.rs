@@ -1,3 +1,5 @@
+#[path = "attachments/st08.rs"]
+mod st08;
 use contracts::{common::v1::ErrorCode, originals::v1::*};
 use file_storage::{FileStorage, check_put};
 use messaging::request;
@@ -174,6 +176,18 @@ async fn changed_membership(db: &tokio_postgres::Client, store: &Store, files: &
 #[tokio::test]
 #[ignore = "отдельный чистый стенд PostgreSQL, NATS и RustFS"]
 async fn st05_st06() -> Test<()> {
+    exercise(None).await
+}
+
+#[tokio::test]
+#[ignore = "run_t8.py"]
+async fn st08() -> Test<()> {
+    let size = env::var("T8_SIZE")?.parse()?;
+    assert!(matches!(size, 1000 | 10000));
+    exercise(Some(size)).await
+}
+
+async fn exercise(benchmark: Option<usize>) -> Test<()> {
     let port = |name, default| -> Test<u16> {
         Ok(env::var(name)
             .ok()
@@ -247,6 +261,12 @@ async fn st05_st06() -> Test<()> {
     })
     .await??;
     assert_eq!(ready, GetSummaryResponse::default());
+
+    if let Some(size) = benchmark {
+        st08::measure(size, &bus, &store, &db, &created.bucket, &http).await?;
+        messaging::shutdown(bus).await?;
+        return Ok(());
+    }
 
     macro_rules! prepare {
         ($id:expr) => {
