@@ -3,6 +3,7 @@ pub(crate) mod load;
 mod originals;
 pub(crate) mod postgres;
 mod read_rpc;
+mod resolution_cache;
 pub mod resolver;
 pub mod synthetic;
 
@@ -174,6 +175,7 @@ pub async fn serve(id: i32, url: &str, nats: &str, addr: &str) -> Result<(), Err
         nats,
         addr,
         telegram_domain::load::AttachmentsMode::Enabled,
+        1,
     )
     .await
 }
@@ -184,6 +186,7 @@ pub async fn serve_with_mode(
     nats: &str,
     addr: &str,
     attachments_mode: telegram_domain::load::AttachmentsMode,
+    rpc_interval_seconds: u32,
 ) -> Result<(), Error> {
     let dir = Path::new("/var/lib/telegram-session/private");
     let _guard = lock(dir)?;
@@ -199,7 +202,7 @@ pub async fn serve_with_mode(
     // Даже первый lookup идёт через устойчивую очередь. Отдельной проверки
     // is_authorized вне этой очереди нет.
     let result = tokio::select! {
-        result=crate::inbound::load::serve_with_mode(url,nats,addr,&source,attachments_mode)=>result,
+        result=crate::inbound::load::serve_with_mode(url,nats,addr,&source,attachments_mode,rpc_interval_seconds)=>result,
         _=&mut job=>return Err(Error::Runner),
     };
     handle.quit();

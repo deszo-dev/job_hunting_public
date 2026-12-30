@@ -117,3 +117,7 @@ jobs:
         env:
           TEST_T6: '1'
         run: python3 services/telegram/app/tests/run_t4.py
+      - name: Профилактическая пауза и восстановление checkpoint разрешения реестра
+        env:
+          TEST_RATE: '1'
+        run: python3 services/telegram/app/tests/run_t4.py

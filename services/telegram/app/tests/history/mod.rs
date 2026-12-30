@@ -565,3 +565,116 @@ async fn faults(c: &Client) -> Test {
     );
     Ok(())
 }
+
+async fn paced_worker(fixture: Value) -> Test<Service> {
+    let mut cmd = binary("telegram");
+    cmd.arg("serve-synthetic")
+        .env("TELEGRAM_RPC_INTERVAL_SECONDS", "2")
+        .env("TELEGRAM_FIXTURE", fixture.to_string());
+    let mut svc = Service(cmd.stdout(Stdio::null()).spawn()?);
+    let addr = env::var("TELEGRAM_READINESS_ADDR")?;
+    for _ in 0..200 {
+        assert!(svc.0.try_wait()?.is_none());
+        if std::net::TcpStream::connect(&addr).is_ok() {
+            return Ok(svc);
+        }
+        sleep(Duration::from_millis(50)).await;
+    }
+    Err("paced worker readiness".into())
+}
+
+#[tokio::test]
+#[ignore = "Only isolated run_t4.py TEST_RATE=1"]
+async fn pacing_checkpoint() -> Test {
+    let connection = messaging::connect(&env::var("NATS_URL")?).await?;
+    let c = connection.client();
+    let name = env::var("T4_SERVER")?;
+    assert!(name.starts_with("telegram-t4-") && c.server_info().server_name == name);
+    import(
+        r#"{"schema_version":1,"version":"pace","entries":[
+        {"platform":"telegram","address":"@one","source":null},
+        {"platform":"telegram","address":"@two","source":null},
+        {"platform":"telegram","address":"@three","source":null}]}"#,
+    )?;
+    let _sources = service("sources", "").await?;
+    let _ops = service("operations", "").await?;
+    let fixture = json!({"names":{"one":101,"two":102,"three":103}});
+    let worker = paced_worker(fixture.clone()).await?;
+    let first = create(&c).await?;
+    for _ in 0..200 {
+        if sql(
+            "telegram",
+            "SELECT count(*) FROM telegram_resolution_lookup",
+        )? == "1"
+        {
+            break;
+        }
+        sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT count(*) FROM telegram_resolution_lookup"
+        )?,
+        "1"
+    );
+    let timestamp = sql(
+        "telegram",
+        "SELECT checked_at::text FROM telegram_resolution_lookup WHERE target='username:one'",
+    )?;
+    assert!(!timestamp.is_empty());
+    let deadline = sql(
+        "telegram",
+        "SELECT next_rpc_not_before::text FROM telegram_account",
+    )?;
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT (next_rpc_not_before > clock_timestamp())::text FROM telegram_account"
+        )?,
+        "true"
+    );
+    drop(worker);
+    let _resumed_worker = paced_worker(fixture).await?;
+    wait_status(&c, &first, Interrupted).await?;
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT next_rpc_not_before::text FROM telegram_account"
+        )?,
+        deadline
+    );
+    let second = create(&c).await?;
+    let done = wait_status(&c, &second, Completed).await?;
+    assert_eq!(done.processed, 3);
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT count(*) FROM telegram_resolution_lookup WHERE target LIKE 'username:%' AND needs_refresh"
+        )?,
+        "3"
+    );
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT checked_at::text FROM telegram_resolution_lookup WHERE target='username:one'"
+        )?,
+        timestamp
+    );
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT (min(checked_at) >= (SELECT checked_at + interval '1.8 seconds' FROM telegram_resolution_lookup WHERE target='username:one'))::text FROM telegram_resolution_lookup WHERE target IN ('username:two','username:three')"
+        )?,
+        "true"
+    );
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT (max(checked_at)-min(checked_at) >= interval '1.8 seconds')::text FROM telegram_resolution_lookup WHERE target IN ('username:two','username:three')"
+        )?,
+        "true"
+    );
+    messaging::shutdown(connection).await?;
+    Ok(())
+}

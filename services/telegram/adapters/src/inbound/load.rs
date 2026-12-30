@@ -159,7 +159,7 @@ async fn readiness(listener: TcpListener) -> Result<(), Error> {
 }
 
 pub async fn serve(url: &str, nats: &str, addr: &str, source: &impl Source) -> Result<(), Error> {
-    serve_with_mode(url, nats, addr, source, AttachmentsMode::Enabled).await
+    serve_with_mode(url, nats, addr, source, AttachmentsMode::Enabled, 1).await
 }
 
 pub async fn serve_with_mode(
@@ -168,6 +168,7 @@ pub async fn serve_with_mode(
     addr: &str,
     source: &impl Source,
     attachments_mode: AttachmentsMode,
+    rpc_interval_seconds: u32,
 ) -> Result<(), Error> {
     let mut db = Store::open(url).await?;
     db.lock().await?;
@@ -177,7 +178,8 @@ pub async fn serve_with_mode(
     let consumer = messaging::consumer(&js, "COMMANDS", "telegram", "cmd.telegram.v1.load")
         .await
         .map_err(|_| Error::Rpc)?;
-    let mut worker = Worker::new_with_mode(db, c.clone(), js, attachments_mode);
+    let mut worker =
+        Worker::new_with_mode(db, c.clone(), js, attachments_mode, rpc_interval_seconds);
     worker.recover().await?;
     let intake = Store::open(url).await?;
     let guard = Store::open(url).await?;

@@ -13,11 +13,12 @@ use serde_json::{Value, json};
 use std::time::{Duration, SystemTime};
 use telegram_application::{
     Error,
-    load::{self, Executor, FileError, Page, Source, Transfer, Upload},
+    load::{self, CachedLookup, Executor, FileError, Page, Source, Transfer, Upload},
+    registry::LookupResult,
 };
 use telegram_domain::{
     load::{AttachmentsMode, Document, Pass, Position, Progress, Status, Unit, Write},
-    registry::{ChannelId, EntryOutcome, RegistryInputEntry},
+    registry::{AddressTarget, ChannelId, EntryOutcome, RegistryInputEntry},
 };
 use tokio::time::sleep;
 use uuid::Uuid;
@@ -114,6 +115,7 @@ pub(crate) struct Worker {
     client: Client,
     js: jetstream::Context,
     attachments_mode: AttachmentsMode,
+    rpc_interval_seconds: u32,
 }
 
 impl Worker {
@@ -122,12 +124,14 @@ impl Worker {
         client: Client,
         js: jetstream::Context,
         attachments_mode: AttachmentsMode,
+        rpc_interval_seconds: u32,
     ) -> Self {
         Self {
             db,
             client,
             js,
             attachments_mode,
+            rpc_interval_seconds,
         }
     }
 
@@ -292,11 +296,34 @@ impl Executor for Run<'_> {
         self.worker.db.defer_account(seconds).await
     }
 
-    async fn account_paused(&mut self) -> Result<bool, Error> {
+    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
         if self.worker.client.connection_state() != async_nats::connection::State::Connected {
-            return Ok(true);
+            return Ok(false);
         }
-        self.worker.db.account_paused().await
+        self.worker
+            .db
+            .try_begin_telegram_rpc(self.worker.rpc_interval_seconds)
+            .await
+    }
+
+    async fn resolution_lookup(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+    ) -> Result<Option<CachedLookup>, Error> {
+        self.worker.db.resolution_lookup(version, target).await
+    }
+
+    async fn remember_resolution(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+        result: &LookupResult,
+    ) -> Result<(), Error> {
+        self.worker
+            .db
+            .remember_resolution(version, target, result)
+            .await
     }
 
     async fn pending_files(&mut self, source: ChannelId) -> Result<Vec<load::PendingFile>, Error> {
