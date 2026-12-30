@@ -16,7 +16,7 @@ use telegram_application::{
     load::{self, Executor, FileError, Page, Source, Transfer, Upload},
 };
 use telegram_domain::{
-    load::{Document, Pass, Position, Progress, Status, Unit, Write},
+    load::{AttachmentsMode, Document, Pass, Position, Progress, Status, Unit, Write},
     registry::{ChannelId, EntryOutcome, RegistryInputEntry},
 };
 use tokio::time::sleep;
@@ -52,7 +52,7 @@ fn pass(p: &Pass) -> Value {
     json!({"started_at":p.start,"finished_at":p.end,"before":p.before,"pages":p.pages})
 }
 
-fn report(u: &Unit) -> Value {
+fn report(u: &Unit, attachments_mode: AttachmentsMode) -> Value {
     let addresses = u
         .entries
         .iter()
@@ -97,6 +97,12 @@ fn report(u: &Unit) -> Value {
         "placeholders":c.placeholders,"received":c.received,"created":c.created,"updated":c.updated,"unchanged":c.unchanged,
         "attachments_saved":c.attachments_saved,"attachments_bytes":c.attachments_bytes,
         "attachments_failed":u.file_gaps.len(),"attachments_filtered":c.attachments_filtered,
+        "attachments_mode":attachments_mode.as_str(),"attachments_skipped":c.attachments_skipped,
+        "limitations":if attachments_mode == AttachmentsMode::Skip {
+            json!(["attachments_skipped_by_config"])
+        } else {
+            json!([])
+        },
         "failed":c.failed,"outcome_unknown":c.unknown,"bytes":c.bytes,"gaps":gaps,
         "latest_message_id":u.position.and_then(|p|p.latest),
         "history_cursor":u.position.and_then(|p|p.before),
@@ -107,11 +113,22 @@ pub(crate) struct Worker {
     db: Store,
     client: Client,
     js: jetstream::Context,
+    attachments_mode: AttachmentsMode,
 }
 
 impl Worker {
-    pub fn new(db: Store, client: Client, js: jetstream::Context) -> Self {
-        Self { db, client, js }
+    pub fn new_with_mode(
+        db: Store,
+        client: Client,
+        js: jetstream::Context,
+        attachments_mode: AttachmentsMode,
+    ) -> Self {
+        Self {
+            db,
+            client,
+            js,
+            attachments_mode,
+        }
     }
 
     // До начала приёма команд высылаем и подтверждаем сохранённую ревизию.
@@ -130,9 +147,10 @@ impl Worker {
         loop {
             if let Some(row) = self.db.next().await? {
                 let version = row.registry_version.clone();
+                let mode = self.attachments_mode;
                 let mut run = Run::open(self, row).await?;
                 if run.snapshot.status() == OperationStatus::Running {
-                    load::execute(&mut run, &version, source).await?;
+                    load::execute_with_mode(&mut run, &version, source, mode).await?;
                 }
             } else {
                 sleep(Duration::from_millis(200)).await;
@@ -334,8 +352,14 @@ impl Executor for Run<'_> {
                 "reason":p.failure,"outcome":"unfinished","coverage":"unknown"
             })
         });
-        let report =
-            Value::Array(p.units.iter().map(report).chain(resolving).collect()).to_string();
+        let report = Value::Array(
+            p.units
+                .iter()
+                .map(|u| report(u, p.attachments_mode))
+                .chain(resolving)
+                .collect(),
+        )
+        .to_string();
         let journal = page.map(|page| Journal {
             source: page.source,
             phase: page.phase,
@@ -350,5 +374,40 @@ impl Executor for Run<'_> {
         });
         self.save(status, Some(report), p.retries, p.waited, journal)
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use telegram_domain::load::AttachmentsMode;
+
+    #[test]
+    fn report_distinguishes_intentional_skip_from_filter_and_errors() {
+        let mut unit = Unit {
+            source: ChannelId::new(1001),
+            finished: true,
+            ..Unit::default()
+        };
+        unit.counts.received = 2;
+        unit.counts.created = 2;
+        unit.counts.attachments_skipped = 1;
+        unit.counts.attachments_filtered = 1;
+
+        let skipped = report(&unit, AttachmentsMode::Skip);
+        assert_eq!(skipped["attachments_mode"], "skip");
+        assert_eq!(skipped["attachments_skipped"], 1);
+        assert_eq!(skipped["attachments_filtered"], 1);
+        assert_eq!(skipped["attachments_saved"], 0);
+        assert_eq!(skipped["attachments_failed"], 0);
+        assert_eq!(
+            skipped["limitations"],
+            json!(["attachments_skipped_by_config"])
+        );
+        assert_eq!(skipped["outcome"], "completed");
+
+        let enabled = report(&unit, AttachmentsMode::Enabled);
+        assert_eq!(enabled["attachments_mode"], "enabled");
+        assert_eq!(enabled["limitations"], json!([]));
     }
 }

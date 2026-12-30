@@ -304,7 +304,7 @@ async fn s9() -> Test {
         "6|download"
     );
     lost_confirmations(c).await?;
-    let _originals = storage(c).await?;
+    let originals_s3 = storage(c).await?;
     assert!(
         Command::new("docker")
             .args(["stop", "-t", "1", &format!("{name}-s3")])
@@ -328,6 +328,74 @@ async fn s9() -> Test {
             "SELECT report->0->>'reason' FROM telegram_load WHERE state='failed'"
         )?,
         "s3_unavailable"
+    );
+    drop(originals_s3);
+
+    // Регрессия: opt-in text-only режим (skip) пропускает подходящие документы
+    // без PrepareUpload/ConfirmAttachment даже при отсутствии S3.
+    let mut skip_originals_cmd = binary("originals");
+    for key in [
+        "ORIGINALS_S3_ENDPOINT",
+        "ORIGINALS_S3_BUCKET",
+        "ORIGINALS_S3_ACCESS_KEY",
+        "ORIGINALS_S3_SECRET_KEY",
+        "ORIGINALS_S3_TTL_SECONDS",
+    ] {
+        skip_originals_cmd.env_remove(key);
+    }
+    let _skip_originals = start_storage(c, skip_originals_cmd).await?;
+    let skip_page = json!({
+        "names":{"one":1001},
+        "channels":{"1001":[[10,2000000000,"text-only"]]},
+        "documents":{"1001":{"10":{"id":1010,"name":"skip.pdf","mime":"application/pdf","size":1024}}}
+    });
+    let _skip_worker =
+        worker_with_mode(skip_page, env::var("TELEGRAM_NATS_URL")?, Some("skip")).await?;
+    let mut skip_tap = c.subscribe("rpc.originals.v1.*").await?;
+    c.flush().await?;
+    let skip_id = create(c).await?;
+    let skip_snap = wait_status(c, &skip_id, Completed).await?;
+    let skip_details = LoadSummary::decode(
+        skip_snap
+            .details
+            .as_ref()
+            .ok_or("details")?
+            .value
+            .as_slice(),
+    )?;
+    assert_eq!(
+        (
+            skip_details.messages_created,
+            skip_details.attachments_saved,
+            skip_details.attachments_failed,
+            skip_details.attachments_bytes
+        ),
+        (1, 0, 0, 0)
+    );
+    let mut put_seen = 0;
+    let mut prepare_seen = 0;
+    let mut confirm_seen = 0;
+    while let Ok(Some(req)) = timeout(Duration::from_millis(300), skip_tap.next()).await {
+        match req.subject.as_str() {
+            "rpc.originals.v1.put" => {
+                put_seen += 1;
+                let body = PutRequest::decode(req.payload)?;
+                let json: Value = serde_json::from_slice(&body.content)?;
+                assert_eq!(json["message"]["document"]["name"], "skip.pdf");
+            }
+            "rpc.originals.v1.prepare_upload" => prepare_seen += 1,
+            "rpc.originals.v1.confirm_attachment" => confirm_seen += 1,
+            _ => {}
+        }
+    }
+    assert_eq!((put_seen, prepare_seen, confirm_seen), (1, 0, 0));
+    assert_eq!(totals(c).await?, (10, 5, 20000039));
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT report->0->>'attachments_mode', report->0->>'attachments_skipped', report->0->'limitations'::text FROM telegram_load WHERE state='completed' ORDER BY accepted_at DESC LIMIT 1"
+        )?,
+        "skip|1|[\"attachments_skipped_by_config\"]"
     );
     Ok(())
 }

@@ -88,6 +88,10 @@ impl<P: Executor> Job<'_, P> {
                 return Ok(());
             }
         };
+        if self.attachments_mode == AttachmentsMode::Skip {
+            self.progress.units[index].counts.attachments_skipped += 1;
+            return Ok(());
+        }
         if self.reconciled.contains(&(owner.to_owned(), doc.id)) {
             return Ok(());
         }

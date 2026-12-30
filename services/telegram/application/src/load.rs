@@ -4,7 +4,7 @@ use crate::{
     registry::{ChannelResolver, LookupResult, resolve_registry},
 };
 use telegram_domain::{
-    load::{Position, Progress, Status, Write, due, heartbeat_seconds, plan},
+    load::{AttachmentsMode, Position, Progress, Status, Write, due, heartbeat_seconds, plan},
     registry::{ChannelId, RegistryInputEntry, Username},
 };
 use tokio::{
@@ -85,6 +85,7 @@ pub trait Executor {
 struct Job<'a, P> {
     port: &'a mut P,
     progress: Progress,
+    attachments_mode: AttachmentsMode,
     reconciled: std::collections::BTreeSet<(String, i64)>,
     page: Option<Page>,
     last: Instant,
@@ -360,7 +361,7 @@ impl<P: Executor> Job<'_, P> {
         for history in [false, true] {
             for i in 0..self.progress.units.len() {
                 if !self.progress.units[i].finished {
-                    if !history {
+                    if !history && self.attachments_mode == AttachmentsMode::Enabled {
                         self.reconcile(i).await?;
                     }
                     self.visit(source, i, history).await?;
@@ -397,9 +398,22 @@ pub async fn execute(
     version: &str,
     source: &impl Source,
 ) -> Result<(), Error> {
+    execute_with_mode(port, version, source, AttachmentsMode::Enabled).await
+}
+
+pub async fn execute_with_mode(
+    port: &mut impl Executor,
+    version: &str,
+    source: &impl Source,
+    attachments_mode: AttachmentsMode,
+) -> Result<(), Error> {
     let mut job = Job {
         port,
-        progress: Progress::default(),
+        progress: Progress {
+            attachments_mode,
+            ..Progress::default()
+        },
+        attachments_mode,
         reconciled: Default::default(),
         last: Instant::now(),
         changed: false,

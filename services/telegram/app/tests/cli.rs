@@ -94,3 +94,22 @@ fn production_worker_is_explicit_and_has_no_synthetic_fallback() {
     assert!(parse_command(["serve".into()]).is_ok());
     assert!(parse_command(["serve".into(), "--synthetic".into()]).is_err());
 }
+
+#[test]
+fn reject_invalid_attachments_mode_without_disclosure() -> std::io::Result<()> {
+    for mode in ["serve", "serve-synthetic"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_telegram-app"))
+            .arg(mode)
+            .env("TELEGRAM_DATABASE_URL", "x")
+            .env("TELEGRAM_NATS_URL", "x")
+            .env("TELEGRAM_READINESS_ADDR", "127.0.0.1:9083")
+            .env("TELEGRAM_ATTACHMENTS_MODE", "bogus-secret-value")
+            .env_remove("TG_API_ID")
+            .env_remove("TG_API_HASH")
+            .output()?;
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        assert_eq!(output.stderr, b"FAILED Configuration\n");
+    }
+    Ok(())
+}

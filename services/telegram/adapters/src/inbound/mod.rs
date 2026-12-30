@@ -3,6 +3,15 @@ pub mod registry_io;
 
 use std::{ffi::OsString, path::PathBuf};
 use telegram_application::{Command, Error, Field, Input};
+pub use telegram_domain::load::AttachmentsMode;
+
+pub fn parse_attachments_mode(raw: Option<&str>) -> Result<AttachmentsMode, Error> {
+    match raw {
+        None | Some("enabled") => Ok(AttachmentsMode::Enabled),
+        Some("skip") => Ok(AttachmentsMode::Skip),
+        _ => Err(Error::Configuration),
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CliCommand {
@@ -208,5 +217,27 @@ mod tests {
             ])),
             Err(Error::Configuration)
         );
+    }
+
+    #[test]
+    fn parses_attachments_mode_strictly() {
+        assert_eq!(
+            parse_attachments_mode(None),
+            Ok(telegram_domain::load::AttachmentsMode::Enabled)
+        );
+        assert_eq!(
+            parse_attachments_mode(Some("enabled")),
+            Ok(telegram_domain::load::AttachmentsMode::Enabled)
+        );
+        assert_eq!(
+            parse_attachments_mode(Some("skip")),
+            Ok(telegram_domain::load::AttachmentsMode::Skip)
+        );
+        for invalid in ["", "SKIP", "disabled", "invalid"] {
+            assert_eq!(
+                parse_attachments_mode(Some(invalid)),
+                Err(Error::Configuration)
+            );
+        }
     }
 }

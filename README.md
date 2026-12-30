@@ -7,6 +7,7 @@
 - **Понять, зачем и в каком порядке строим проект** — [стратегия Job Hunting](docs/strategy.md), первоначальные цели и принципы группировки требований.
 
 - **Разобраться в системе** — [сервисы и поток данных](docs/architecture/telegram-architecture.md), [границы Rust-сервисов](docs/architecture/rust-architecture.md), [HTTP API и BFF](docs/architecture/bff-architecture.md).
+- [Первая текстовая выгрузка из WebApp и повторная проверка T7](docs/research/telegram-t7/README.md).
 - **Проверить требования** — [выгрузка Telegram](docs/specifications/telegram-loader.md) и [хранение оригиналов](docs/specifications/original-storage.md).
 - **Изучить источники** — вакансии (локальный материал, в снимок не входит), проекты (локальный материал, в снимок не входит), реестр каналов (локальный материал, в снимок не входит) и сверка с EXP-005 (локальный материал, в снимок не входит).
 - **Повторить эксперимент** — [исследование RPC](docs/research/rpc-protobuf-research.md), [инструкция rpc-lab](rpc-lab/README.md#как-повторить) и [исследование S3](docs/research/s3-file-research.md).

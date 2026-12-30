@@ -101,11 +101,27 @@ pub fn allowed(name: &str, mime: &str, size: u64) -> bool {
         )
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AttachmentsMode {
+    #[default]
+    Enabled,
+    Skip,
+}
+impl AttachmentsMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Enabled => "enabled",
+            Self::Skip => "skip",
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Counts {
     pub attachments_saved: u64,
     pub attachments_bytes: u64,
     pub attachments_filtered: u64,
+    pub attachments_skipped: u64,
     pub placeholders: u64,
     pub received: u64,
     pub created: u64,
@@ -215,6 +231,7 @@ pub struct Progress {
     // исходные адреса всё равно должны остаться в отчёте.
     pub resolving: Vec<RegistryInputEntry>,
     pub failure: Option<&'static str>,
+    pub attachments_mode: AttachmentsMode,
     pub units: Vec<Unit>,
     pub retries: u32,
     pub waited: u64,
