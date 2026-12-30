@@ -44,14 +44,31 @@ async fn run() -> Result<(), Error> {
             let nats = get("TELEGRAM_NATS_URL")?;
             let addr = get("TELEGRAM_READINESS_ADDR")?;
             let attachments_mode = read_attachments_mode()?;
+            let interval = match env::var("TELEGRAM_RPC_INTERVAL_SECONDS") {
+                Ok(value) => Some(value),
+                Err(env::VarError::NotPresent) => None,
+                Err(env::VarError::NotUnicode(_)) => return Err(Error::Configuration),
+            };
+            let interval = inbound::parse_rpc_interval_seconds(
+                interval.as_deref(),
+                mode == CliCommand::ServeSynthetic,
+            )?;
             if mode == CliCommand::Serve {
                 let (id, _) = read_api_credentials()?;
-                outbound::serve_with_mode(id, &url, &nats, &addr, attachments_mode).await
+                outbound::serve_with_mode(id, &url, &nats, &addr, attachments_mode, interval).await
             } else {
                 let scenario = env::var("TELEGRAM_SCENARIO").unwrap_or_else(|_| "normal".into());
                 let data = env::var("TELEGRAM_FIXTURE").ok();
                 let fixture = outbound::synthetic::Fixture::new(&scenario, data.as_deref())?;
-                inbound::load::serve_with_mode(&url, &nats, &addr, &fixture, attachments_mode).await
+                inbound::load::serve_with_mode(
+                    &url,
+                    &nats,
+                    &addr,
+                    &fixture,
+                    attachments_mode,
+                    interval,
+                )
+                .await
             }
         }
         CliCommand::Auth(command) => {

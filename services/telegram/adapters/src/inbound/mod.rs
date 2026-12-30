@@ -13,6 +13,18 @@ pub fn parse_attachments_mode(raw: Option<&str>) -> Result<AttachmentsMode, Erro
     }
 }
 
+/// В реальном режиме нельзя отключать профилактический интервал.
+pub fn parse_rpc_interval_seconds(raw: Option<&str>, synthetic: bool) -> Result<u32, Error> {
+    match raw {
+        None => Ok(if synthetic { 0 } else { 1 }),
+        Some(value) => value
+            .parse::<u32>()
+            .ok()
+            .filter(|seconds| (1..=60).contains(seconds) || (synthetic && *seconds == 0))
+            .ok_or(Error::Configuration),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CliCommand {
     Auth(Command),
@@ -219,6 +231,19 @@ mod tests {
         );
     }
 
+    #[test]
+    fn live_rpc_pacing_cannot_be_disabled() {
+        assert_eq!(parse_rpc_interval_seconds(None, false), Ok(1));
+        assert_eq!(parse_rpc_interval_seconds(Some("2"), false), Ok(2));
+        assert_eq!(parse_rpc_interval_seconds(None, true), Ok(0));
+        assert_eq!(parse_rpc_interval_seconds(Some("0"), true), Ok(0));
+        for invalid in ["0", "-1", "", "abc", "61"] {
+            assert_eq!(
+                parse_rpc_interval_seconds(Some(invalid), false),
+                Err(Error::Configuration)
+            );
+        }
+    }
     #[test]
     fn parses_attachments_mode_strictly() {
         assert_eq!(

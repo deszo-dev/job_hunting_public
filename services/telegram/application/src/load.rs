@@ -5,7 +5,7 @@ use crate::{
 };
 use telegram_domain::{
     load::{AttachmentsMode, Position, Progress, Status, Write, due, heartbeat_seconds, plan},
-    registry::{ChannelId, RegistryInputEntry, Username},
+    registry::{AddressTarget, ChannelId, RegistryInputEntry, Username, parse_address},
 };
 use tokio::{
     sync::Mutex,
@@ -41,6 +41,8 @@ impl HistoryEntry {
 
 #[allow(async_fn_in_trait)]
 pub trait Source: ChannelResolver {
+    /// Только локальная проверка peer текущей сессии, без сетевого запроса.
+    async fn has_peer(&self, id: ChannelId) -> Result<bool, Error>;
     fn now(&self) -> i64;
     async fn page(
         &self,
@@ -55,6 +57,43 @@ pub struct Page {
     pub phase: &'static str,
     pub outcomes: Vec<(i32, Write)>,
     pub checkpoint: Option<Position>,
+}
+
+/// Результат завершённого RPC, сохранённый для закреплённого реестра.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CachedLookup {
+    pub result: LookupResult,
+    pub bound_channel_id: Option<ChannelId>,
+    pub reusable: bool,
+}
+
+/// Для ответа по имени сохраняем ожидаемую привязку отдельно от владельца.
+/// Алиас, установленный по ID, наследует время проверки этого ID.
+#[derive(Clone, Copy)]
+pub enum LookupOrigin {
+    Rpc { expected: Option<ChannelId> },
+    Alias(ChannelId),
+}
+
+impl LookupOrigin {
+    pub fn expected(self) -> Option<ChannelId> {
+        match self {
+            Self::Rpc { expected } => expected,
+            Self::Alias(id) => Some(id),
+        }
+    }
+}
+
+impl CachedLookup {
+    async fn usable_with(&self, source: &impl Source) -> Result<bool, Error> {
+        if !self.reusable {
+            return Ok(false);
+        }
+        match &self.result {
+            LookupResult::Channel(channel) => source.has_peer(channel.channel_id).await,
+            _ => Ok(true),
+        }
+    }
 }
 
 #[allow(async_fn_in_trait)]
@@ -73,7 +112,20 @@ pub trait Executor {
         upload: Upload,
     ) -> Result<(), FileError>;
     async fn defer_account(&mut self, seconds: Option<u32>) -> Result<(), Error>;
-    async fn account_paused(&mut self) -> Result<bool, Error>;
+    /// Атомарно занимает следующий разрешённый слот запроса аккаунта. Не выдаёт слот во время FLOOD_WAIT.
+    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error>;
+    async fn resolution_lookup(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+    ) -> Result<Option<CachedLookup>, Error>;
+    async fn remember_resolution(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+        result: &LookupResult,
+        origin: LookupOrigin,
+    ) -> Result<(), Error>;
     async fn record(
         &mut self,
         status: Status,
@@ -84,6 +136,7 @@ pub trait Executor {
 
 struct Job<'a, P> {
     port: &'a mut P,
+    resolved_ids: std::collections::BTreeMap<ChannelId, LookupResult>,
     progress: Progress,
     attachments_mode: AttachmentsMode,
     reconciled: std::collections::BTreeSet<(String, i64)>,
@@ -121,7 +174,7 @@ impl<P: Executor> Job<'_, P> {
         let mut failures = 0;
         loop {
             self.tick().await?;
-            while self.port.account_paused().await? {
+            while !self.port.try_begin_telegram_rpc().await? {
                 self.wait().await?;
             }
             // Актуализация не должна отменять запрос и начинать его заново.
@@ -338,12 +391,52 @@ impl<P: Executor> Job<'_, P> {
         Ok(())
     }
     async fn collect(&mut self, version: &str, source: &impl Source) -> Result<(), Error> {
-        let inputs = self.port.registry(version).await?;
+        let mut inputs = self.port.registry(version).await?;
+        // Закреплённый source_id имеет приоритет. Локально установленная
+        // связь применяется только для той же версии реестра и адреса.
+        let mut expected: std::collections::BTreeMap<_, _> = inputs
+            .iter()
+            .filter_map(|input| {
+                match (
+                    parse_address(&input.original_address),
+                    input.expected_channel_id,
+                ) {
+                    (Ok(AddressTarget::Username(name)), Some(id)) => Some((name, id)),
+                    _ => None,
+                }
+            })
+            .collect();
+        // Явные ID сохраняем в каждой строке: resolve_registry отклонит их
+        // конфликт до первого lookup. Кеш учитываем только для незаданных целей.
+        for input in &mut inputs {
+            if input.expected_channel_id.is_some() {
+                continue;
+            }
+            let Ok(AddressTarget::Username(name)) = parse_address(&input.original_address) else {
+                continue;
+            };
+            // Не назначаем дубликату произвольный ID при конфликте.
+            // Для единственной явной привязки resolve_registry сам объединит строки.
+            let std::collections::btree_map::Entry::Vacant(binding) = expected.entry(name) else {
+                continue;
+            };
+            if let Some(id) = self
+                .port
+                .resolution_lookup(version, &AddressTarget::Username(binding.key().clone()))
+                .await?
+                .and_then(|lookup| lookup.bound_channel_id)
+            {
+                input.expected_channel_id = Some(id);
+                binding.insert(id);
+            }
+        }
         self.progress.resolving.clone_from(&inputs);
         let registry = resolve_registry(
             &Guarded {
                 job: Mutex::new(&mut *self),
                 source,
+                version,
+                expected,
             },
             version,
             &inputs,
@@ -375,20 +468,110 @@ impl<P: Executor> Job<'_, P> {
 struct Guarded<'a, 'b, P, S> {
     job: Mutex<&'a mut Job<'b, P>>,
     source: &'a S,
+    version: &'a str,
+    expected: std::collections::BTreeMap<Username, ChannelId>,
+}
+impl<P: Executor> Job<'_, P> {
+    async fn resolve_id_cached(
+        &mut self,
+        version: &str,
+        source: &impl Source,
+        id: ChannelId,
+    ) -> Result<LookupResult, Error> {
+        // Внутри одного прохода используем и временные отказы, в том числе
+        // когда resolve_registry возвращается к ID после NotFound по имени.
+        if let Some(result) = self.resolved_ids.get(&id) {
+            return Ok(result.clone());
+        }
+        let target = AddressTarget::ChannelId(id);
+        if let Some(cached) = self.port.resolution_lookup(version, &target).await?
+            && cached.usable_with(source).await?
+        {
+            self.resolved_ids.insert(id, cached.result.clone());
+            return Ok(cached.result);
+        }
+        let result = self
+            .telegram(async || source.resolve_channel_id(id).await)
+            .await?;
+        self.port
+            .remember_resolution(
+                version,
+                &target,
+                &result,
+                LookupOrigin::Rpc { expected: Some(id) },
+            )
+            .await?;
+        self.resolved_ids.insert(id, result.clone());
+        Ok(result)
+    }
+
+    async fn resolve_username_cached(
+        &mut self,
+        version: &str,
+        source: &impl Source,
+        name: &Username,
+        expected: Option<ChannelId>,
+    ) -> Result<LookupResult, Error> {
+        let target = AddressTarget::Username(name.clone());
+        let cached = self.port.resolution_lookup(version, &target).await?;
+        if let Some(cached) = &cached
+            && cached.usable_with(source).await?
+        {
+            return Ok(cached.result.clone());
+        }
+        // Источник уже имеет стабильный ID из реестра или локальной привязки.
+        // Свежие сведения по ID с текущим именем позволяют избежать вызова
+        // ResolveUsername, в том числе при смене версии реестра.
+        // Если имя изменилось, проверяем адрес; resolve_registry всё равно
+        // сопоставит новый результат с ранее установленным source_id.
+        if let Some(id) = expected.or(cached.and_then(|lookup| lookup.bound_channel_id)) {
+            let result = self.resolve_id_cached(version, source, id).await?;
+            if let LookupResult::Channel(channel) = &result
+                && channel.channel_id == id
+                && channel.matches_username(name)
+            {
+                self.port
+                    .remember_resolution(version, &target, &result, LookupOrigin::Alias(id))
+                    .await?;
+                return Ok(result);
+            }
+        }
+        let result = self
+            .telegram(async || source.resolve_username(name).await)
+            .await?;
+        self.port
+            .remember_resolution(version, &target, &result, LookupOrigin::Rpc { expected })
+            .await?;
+        // ResolveUsername мог восстановить peer после отказа по ID. Учитываем
+        // только фактического владельца и не меняем время проверки ID в БД.
+        if let LookupResult::Channel(channel) = &result
+            && let Some(previous) = self.resolved_ids.get_mut(&channel.channel_id)
+            && !matches!(previous, LookupResult::Channel(_))
+            && source.has_peer(channel.channel_id).await?
+        {
+            *previous = result.clone();
+        }
+        Ok(result)
+    }
 }
 impl<P: Executor, S: Source> ChannelResolver for Guarded<'_, '_, P, S> {
     async fn resolve_username(&self, name: &Username) -> Result<LookupResult, Error> {
         self.job
             .lock()
             .await
-            .telegram(async || self.source.resolve_username(name).await)
+            .resolve_username_cached(
+                self.version,
+                self.source,
+                name,
+                self.expected.get(name).copied(),
+            )
             .await
     }
     async fn resolve_channel_id(&self, id: ChannelId) -> Result<LookupResult, Error> {
         self.job
             .lock()
             .await
-            .telegram(async || self.source.resolve_channel_id(id).await)
+            .resolve_id_cached(self.version, self.source, id)
             .await
     }
 }
@@ -409,6 +592,7 @@ pub async fn execute_with_mode(
 ) -> Result<(), Error> {
     let mut job = Job {
         port,
+        resolved_ids: Default::default(),
         progress: Progress {
             attachments_mode,
             ..Progress::default()

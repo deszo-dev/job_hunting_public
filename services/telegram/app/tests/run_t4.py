@@ -83,11 +83,13 @@ def run():
         subprocess.run(["cargo", "run", "--locked", "-p", "messaging", "--example", "nats-streams"],
                        check=True, env=env)
         test = "history::history" if os.environ.get("TEST_T5") == "1" else "synthetic_load"
-        if t6:
+        if env.get("TEST_RATE") == "1":
+            test = "history::pacing_checkpoint"
+        elif t6:
             test = "history::attachments::s9"
         subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
                         "--", "--exact", test, "--ignored", "--nocapture"], check=True, env=env)
-        if t6:
+        if t6 or test == "history::pacing_checkpoint":
             return
         if test == "history::history":
             states = docker(*sql, "telegram", "-Atc", """

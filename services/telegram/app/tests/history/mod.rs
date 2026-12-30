@@ -565,3 +565,236 @@ async fn faults(c: &Client) -> Test {
     );
     Ok(())
 }
+
+async fn paced_worker(fixture: Value) -> Test<Service> {
+    let mut cmd = binary("telegram");
+    cmd.arg("serve-synthetic")
+        .env("TELEGRAM_RPC_INTERVAL_SECONDS", "2")
+        .env("TELEGRAM_FIXTURE", fixture.to_string());
+    let mut svc = Service(cmd.stdout(Stdio::null()).spawn()?);
+    let addr = env::var("TELEGRAM_READINESS_ADDR")?;
+    for _ in 0..200 {
+        assert!(svc.0.try_wait()?.is_none());
+        if std::net::TcpStream::connect(&addr).is_ok() {
+            return Ok(svc);
+        }
+        sleep(Duration::from_millis(50)).await;
+    }
+    Err("paced worker readiness".into())
+}
+
+#[tokio::test]
+#[ignore = "Only isolated run_t4.py TEST_RATE=1"]
+async fn pacing_checkpoint() -> Test {
+    let connection = messaging::connect(&env::var("NATS_URL")?).await?;
+    let c = connection.client();
+    let name = env::var("T4_SERVER")?;
+    assert!(name.starts_with("telegram-t4-") && c.server_info().server_name == name);
+    import(
+        r#"{"schema_version":1,"version":"pace","entries":[
+        {"platform":"telegram","address":"@one","source":null},
+        {"platform":"telegram","address":"@two","source":null},
+        {"platform":"telegram","address":"@three","source":null}]}"#,
+    )?;
+    let _sources = service("sources", "").await?;
+    let _ops = service("operations", "").await?;
+    let fixture = json!({"names":{"one":101,"two":102,"three":103}});
+    let worker = paced_worker(fixture.clone()).await?;
+    let first = create(&c).await?;
+    // Снимок первого lookup и срока берём одним запросом. Несколько docker exec
+    // подряд на загруженной машине могут занять весь двухсекундный интервал.
+    let snapshot = timeout(Duration::from_secs(10), async {
+        loop {
+            let row = sql(
+                "telegram",
+                "SELECT checked_at, next_rpc_not_before, next_rpc_not_before > clock_timestamp()
+                FROM telegram_resolution_lookup CROSS JOIN telegram_account
+                WHERE target='username:one'",
+            )?;
+            if !row.is_empty() {
+                break Test::Ok(row);
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await??;
+    drop(worker);
+    let fields = snapshot.split('|').collect::<Vec<_>>();
+    let [timestamp, deadline, "t"] = fields.as_slice() else {
+        return Err("first slot already expired".into());
+    };
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT count(*) FROM telegram_resolution_lookup"
+        )?,
+        "1"
+    );
+    let resumed_worker = paced_worker(fixture).await?;
+    wait_status(&c, &first, Interrupted).await?;
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT next_rpc_not_before::text FROM telegram_account"
+        )?,
+        *deadline
+    );
+    let second = create(&c).await?;
+    let done = wait_status(&c, &second, Completed).await?;
+    assert_eq!(done.processed, 3);
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT count(*) FROM telegram_resolution_lookup WHERE target LIKE 'username:%' AND needs_refresh"
+        )?,
+        "3"
+    );
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT checked_at::text FROM telegram_resolution_lookup WHERE target='username:one'"
+        )?,
+        *timestamp
+    );
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT (min(checked_at) >= (SELECT checked_at + interval '1.8 seconds' FROM telegram_resolution_lookup WHERE target='username:one'))::text FROM telegram_resolution_lookup WHERE target IN ('username:two','username:three')"
+        )?,
+        "true"
+    );
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT (max(checked_at)-min(checked_at) >= interval '1.8 seconds')::text FROM telegram_resolution_lookup WHERE target IN ('username:two','username:three')"
+        )?,
+        "true"
+    );
+    alias_and_contended_slot(&c).await?;
+    drop(resumed_worker);
+    duplicate_bindings(&c).await?;
+    messaging::shutdown(connection).await?;
+    Ok(())
+}
+
+// Свежий ID получен до прерывания. Его алиас должен сохранить исходное время.
+// Первые два сетевых lookup после блокировки должны остаться разнесены.
+async fn alias_and_contended_slot(c: &Client) -> Test {
+    import(
+        r#"{"schema_version":1,"version":"contended","entries":[
+        {"platform":"telegram","address":"@alias","source":"101"},
+        {"platform":"telegram","address":"@two","source":null},
+        {"platform":"telegram","address":"@three","source":null}]}"#,
+    )?;
+    sql(
+        "telegram",
+        r#"INSERT INTO telegram_resolution_lookup
+        VALUES ('contended', 'channel:101',
+        '{"kind":"channel","id":101,"canonical_username":"one","active_usernames":["alias"]}',
+        101,clock_timestamp()-interval '50 minutes',false)"#,
+    )?;
+    let container = env::var("T5_PG")?;
+    assert!(container.starts_with("telegram-t4-"));
+    let mut locker = Service(
+        Command::new("docker")
+            .args([
+                "exec",
+                "-i",
+                &container,
+                "psql",
+                "-X",
+                "-qAt",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                "telegram",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()?,
+    );
+    let mut input = locker.0.stdin.take().ok_or("lock stdin")?;
+    writeln!(
+        input,
+        "BEGIN; SET LOCAL application_name='slot_blocker'; SELECT 1 FROM telegram_account FOR UPDATE;"
+    )?;
+    wait_for_sql(
+        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE application_name='slot_blocker'
+        AND state='idle in transaction' AND query LIKE '%FOR UPDATE%')",
+    )
+    .await?;
+    let id = create(c).await?;
+    wait_for_sql("SELECT EXISTS (SELECT FROM pg_stat_activity blocker, pg_stat_activity waiter
+        WHERE blocker.application_name='slot_blocker' AND blocker.pid=ANY(pg_blocking_pids(waiter.pid)))").await?;
+    sleep(Duration::from_millis(2200)).await;
+    writeln!(input, "COMMIT;")?;
+    drop(input);
+    assert!(locker.0.wait()?.success());
+    wait_status(c, &id, Completed).await?;
+    let checks = sql("telegram", "SELECT
+        (SELECT checked_at FROM telegram_resolution_lookup WHERE registry_version='contended' AND target='username:alias') =
+        (SELECT checked_at FROM telegram_resolution_lookup WHERE registry_version='contended' AND target='channel:101'),
+        max(checked_at)-min(checked_at) >= interval '1.8 seconds'
+        FROM telegram_resolution_lookup WHERE registry_version='contended' AND target IN ('username:two','username:three')")?;
+    assert_eq!(
+        checks, "t|t",
+        "alias inherits observation time | spacing after row lock"
+    );
+    Ok(())
+}
+
+async fn wait_for_sql(query: &str) -> Test {
+    timeout(Duration::from_secs(10), async {
+        while sql("telegram", query)? != "t" {
+            sleep(Duration::from_millis(50)).await;
+        }
+        Test::Ok(())
+    })
+    .await?
+}
+
+async fn duplicate_bindings(c: &Client) -> Test {
+    import(
+        r#"{"schema_version":1,"version":"duplicates","entries":[
+        {"platform":"telegram","address":"OLD","source":null},
+        {"platform":"telegram","address":"@old","source":"42"},
+        {"platform":"telegram","address":"@clash","source":"10"},
+        {"platform":"telegram","address":"CLASH","source":"11"},
+        {"platform":"telegram","address":"clash","source":null}]}"#,
+    )?;
+    // Прежний checkpoint ошибочно принял владельца имени за ожидаемый ID.
+    sql(
+        "telegram",
+        r#"INSERT INTO telegram_resolution_lookup
+        VALUES ('duplicates','username:old','{"kind":"channel","id":99,"active_usernames":[]}',
+            99,clock_timestamp(),true)"#,
+    )?;
+    let _worker = worker(json!({"names":{"old":99}})).await?;
+    for _ in 0..2 {
+        let id = create(c).await?;
+        let done = wait_status(c, &id, PartiallyCompleted).await?;
+        assert_eq!(done.processed, 5);
+        assert_eq!(
+            sql(
+                "telegram",
+                "SELECT bound_channel_id,result->>'id' FROM telegram_resolution_lookup
+            WHERE registry_version='duplicates' AND target='username:old'"
+            )?,
+            "42|99"
+        );
+        assert_eq!(
+            sql(
+                "telegram",
+                "SELECT count(*) FILTER (WHERE address->>'source_id'='42'
+            AND address->>'resolution'='ownership_changed:expected=42,actual=99'),
+            count(*) FILTER (WHERE address->>'resolution' LIKE 'conflicting_expected_ids:%'),
+            count(*) FILTER (WHERE address->>'address'='clash' AND address->>'source_id' IS NULL)
+            FROM (SELECT report FROM telegram_load WHERE registry_version='duplicates'
+                ORDER BY accepted_at DESC LIMIT 1) latest,
+            jsonb_array_elements(report) unit, jsonb_array_elements(unit->'addresses') address"
+            )?,
+            "2|3|1"
+        );
+    }
+    Ok(())
+}

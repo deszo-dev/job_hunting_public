@@ -299,6 +299,17 @@ fn original(channel: ChannelId, raw: &tl::enums::Message) -> Result<HistoryEntry
 }
 
 impl Source for GrammersResolver {
+    async fn has_peer(&self, id: ChannelId) -> Result<bool, Error> {
+        let Some(peer_id) = PeerId::channel(id.as_i64()) else {
+            return Ok(false);
+        };
+        self.session
+            .peer_ref(peer_id)
+            .await
+            .map(|peer| peer.is_some())
+            .map_err(|_| Error::Storage)
+    }
+
     fn now(&self) -> i64 {
         chrono::Utc::now().timestamp()
     }

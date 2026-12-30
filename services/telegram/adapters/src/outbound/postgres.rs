@@ -1,5 +1,6 @@
 //! Одно соединение на цикл. Потеря соединения владельца прерывает работу,
 //! следующий экземпляр восстанавливает снимок под той же блокировкой.
+use super::resolution_cache;
 use chrono::{DateTime, Utc};
 use diesel::{
     QueryableByName, sql_query,
@@ -8,8 +9,15 @@ use diesel::{
     },
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
-use telegram_application::{Error, load::PendingFile};
-use telegram_domain::{load::Position, registry::ChannelId};
+use telegram_application::{
+    Error,
+    load::{CachedLookup, LookupOrigin, PendingFile},
+    registry::LookupResult,
+};
+use telegram_domain::{
+    load::Position,
+    registry::{AddressTarget, ChannelId},
+};
 use uuid::Uuid;
 
 pub struct Store(AsyncPgConnection);
@@ -98,20 +106,117 @@ impl Store {
         if n == 1 { Ok(()) } else { Err(Error::Storage) }
     }
 
-    pub async fn account_paused(&mut self) -> Result<bool, Error> {
+    /// Резервируем слот до вызова Telegram. Используем часы БД, поэтому
+    /// перезапуск не ускоряет очередь и не сокращает серверную паузу.
+    pub async fn try_begin_telegram_rpc(&mut self, interval_seconds: u32) -> Result<bool, Error> {
         #[derive(QueryableByName)]
-        struct Pause {
+        struct Claim {
             #[diesel(sql_type=Bool)]
-            active: bool,
+            claimed: bool,
+            #[diesel(sql_type=Bool)]
+            present: bool,
         }
-        sql_query(
-            "SELECT clock_timestamp() < retry_not_before AS active
-             FROM telegram_account WHERE singleton",
+        let claim = sql_query(
+            "WITH locked AS MATERIALIZED (
+                 SELECT singleton FROM telegram_account WHERE singleton FOR UPDATE
+             ), stamp AS MATERIALIZED (SELECT clock_timestamp() AS t FROM locked),
+             claimed AS (
+                UPDATE telegram_account
+                SET next_rpc_not_before = stamp.t + make_interval(secs => $1)
+                FROM stamp
+                WHERE singleton AND stamp.t >= GREATEST(retry_not_before, next_rpc_not_before)
+                RETURNING 1
+             )
+             SELECT EXISTS(SELECT 1 FROM claimed) AS claimed,
+                 EXISTS(SELECT 1 FROM locked) AS present",
         )
-        .get_result::<Pause>(&mut self.0)
+        .bind::<Double, _>(f64::from(interval_seconds))
+        .get_result::<Claim>(&mut self.0)
         .await
-        .map(|pause| pause.active)
-        .map_err(|_| Error::Storage)
+        .map_err(|_| Error::Storage)?;
+        if claim.present {
+            Ok(claim.claimed)
+        } else {
+            Err(Error::Storage)
+        }
+    }
+
+    pub async fn resolution_lookup(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+    ) -> Result<Option<CachedLookup>, Error> {
+        #[derive(QueryableByName)]
+        struct Cached {
+            #[diesel(sql_type=Text)]
+            raw: String,
+            #[diesel(sql_type=Nullable<BigInt>)]
+            bound_channel_id: Option<i64>,
+            #[diesel(sql_type=Bool)]
+            reusable: bool,
+        }
+        let row = sql_query(
+            "SELECT result::text AS raw, bound_channel_id,
+               (NOT needs_refresh AND checked_at + interval '1 hour' > clock_timestamp()) AS reusable
+             FROM telegram_resolution_lookup WHERE registry_version=$1 AND target=$2",
+        )
+        .bind::<Text, _>(version)
+        .bind::<Text, _>(resolution_cache::key(target))
+        .load::<Cached>(&mut self.0).await.map_err(|_| Error::Storage)?
+        .into_iter().next();
+        row.map(|row| {
+            let result = resolution_cache::decode(&row.raw)?;
+            let reusable = row.reusable
+                && !matches!(
+                    result,
+                    LookupResult::AccessDenied | LookupResult::AccessHashUnavailable
+                );
+            Ok(CachedLookup {
+                bound_channel_id: row
+                    .bound_channel_id
+                    .map(|id| ChannelId::new(id).ok_or(Error::Storage))
+                    .transpose()?,
+                result,
+                reusable,
+            })
+        })
+        .transpose()
+    }
+
+    pub async fn remember_resolution(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+        result: &LookupResult,
+        origin: LookupOrigin,
+    ) -> Result<(), Error> {
+        let expected = origin.expected().map(ChannelId::as_i64);
+        let observed = match result {
+            LookupResult::Channel(channel) => Some(channel.channel_id.as_i64()),
+            _ => None,
+        };
+        let via = match origin {
+            LookupOrigin::Rpc { .. } => None,
+            LookupOrigin::Alias(id) => Some(resolution_cache::key(&AddressTarget::ChannelId(id))),
+        };
+        sql_query(
+            "INSERT INTO telegram_resolution_lookup(registry_version,target,result,bound_channel_id,checked_at,needs_refresh)
+             VALUES ($1,$2,$3::jsonb,COALESCE($4,$5),
+               CASE WHEN $6::text IS NULL THEN clock_timestamp()
+                    ELSE (SELECT checked_at FROM telegram_resolution_lookup
+                          WHERE registry_version=$1 AND target=$6) END,false)
+             ON CONFLICT (registry_version,target) DO UPDATE SET
+               result=excluded.result,
+               bound_channel_id=COALESCE($4,telegram_resolution_lookup.bound_channel_id,excluded.bound_channel_id),
+               checked_at=excluded.checked_at,needs_refresh=false",
+        )
+        .bind::<Text, _>(version)
+        .bind::<Text, _>(resolution_cache::key(target))
+        .bind::<Text, _>(resolution_cache::encode(result)?)
+        .bind::<Nullable<BigInt>, _>(expected)
+        .bind::<Nullable<BigInt>, _>(observed)
+        .bind::<Nullable<Text>, _>(via)
+        .execute(&mut self.0).await.map(|_| ()).map_err(|_| Error::Storage)
     }
 
     // Проверяем часы именно при записи. Конфликт с другим running оставляем
@@ -318,6 +423,9 @@ impl Store {
                 ON CONFLICT(source_id) DO UPDATE SET latest_message_id=excluded.latest_message_id,
                     history_cursor=excluded.history_cursor,history_completed=excluded.history_completed,
                     last_sync_at=excluded.last_sync_at
+            ), refresh_resolution AS (
+                UPDATE telegram_resolution_lookup SET needs_refresh=true
+                FROM changed WHERE registry_version=$16 AND $5 IN ('completed','partial')
             ) SELECT count(*)::bigint AS affected FROM changed",
         )
         .bind::<SqlUuid, _>(row.operation_id)
@@ -335,6 +443,7 @@ impl Store {
         .bind::<Nullable<Integer>, _>(pos.and_then(|p| p.latest))
         .bind::<Nullable<BigInt>, _>(pos.and_then(|p| p.before))
         .bind::<Bool, _>(pos.is_some())
+        .bind::<Text, _>(&row.registry_version)
         .get_result::<Change>(&mut self.0)
         .await
         .map_err(|_| Error::Storage)?.affected;

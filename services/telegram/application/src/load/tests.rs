@@ -39,6 +39,14 @@ async fn expired_link_is_renewed_once_but_other_failures_are_not_retried() {
 struct Fake {
     start: Instant,
     retry_not_before: Instant,
+    next_rpc_not_before: Instant,
+    rpc_interval: Duration,
+    lookup_cache: std::collections::BTreeMap<(String, AddressTarget), LookupResult>,
+    lookup_bindings: std::collections::BTreeMap<(String, AddressTarget), ChannelId>,
+    reuse_lookup: bool,
+    expected_id: Option<ChannelId>,
+    duplicate: Option<RegistryInputEntry>,
+    numeric_first: bool,
     snapshots: Vec<(u64, Status, u64)>,
 }
 impl Fake {
@@ -46,6 +54,14 @@ impl Fake {
         Self {
             start,
             retry_not_before: start,
+            next_rpc_not_before: start,
+            rpc_interval: Duration::ZERO,
+            lookup_cache: Default::default(),
+            lookup_bindings: Default::default(),
+            reuse_lookup: true,
+            expected_id: ChannelId::new(42),
+            duplicate: None,
+            numeric_first: false,
             snapshots: vec![],
         }
     }
@@ -53,10 +69,15 @@ impl Fake {
 impl Executor for Fake {
     async fn registry(&self, version: &str) -> Result<Vec<RegistryInputEntry>, Error> {
         assert_eq!(version, "pinned");
-        Ok(vec![RegistryInputEntry {
+        let mut entries = vec![RegistryInputEntry {
             original_address: "@old".into(),
-            expected_channel_id: ChannelId::new(42),
-        }])
+            expected_channel_id: self.expected_id,
+        }];
+        entries.extend(self.duplicate.clone());
+        if self.numeric_first {
+            entries.reverse();
+        }
+        Ok(entries)
     }
     async fn position(&mut self, _: ChannelId) -> Result<Option<Position>, Error> {
         Ok(None)
@@ -88,8 +109,46 @@ impl Executor for Fake {
             .max(Instant::now() + Duration::from_secs(u64::from(seconds.ok_or(Error::Input)?)));
         Ok(())
     }
-    async fn account_paused(&mut self) -> Result<bool, Error> {
-        Ok(self.retry_not_before > Instant::now())
+    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
+        let now = Instant::now();
+        if now < self.retry_not_before.max(self.next_rpc_not_before) {
+            return Ok(false);
+        }
+        self.next_rpc_not_before = now + self.rpc_interval;
+        Ok(true)
+    }
+    async fn resolution_lookup(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+    ) -> Result<Option<CachedLookup>, Error> {
+        let key = (version.to_owned(), target.clone());
+        Ok(self.lookup_cache.get(&key).map(|result| CachedLookup {
+            result: result.clone(),
+            bound_channel_id: self.lookup_bindings.get(&key).copied().or(match result {
+                LookupResult::Channel(channel) => Some(channel.channel_id),
+                _ => None,
+            }),
+            reusable: self.reuse_lookup,
+        }))
+    }
+    async fn remember_resolution(
+        &mut self,
+        version: &str,
+        target: &AddressTarget,
+        result: &LookupResult,
+        origin: LookupOrigin,
+    ) -> Result<(), Error> {
+        let key = (version.to_owned(), target.clone());
+        if let Some(id) = origin.expected() {
+            self.lookup_bindings.insert(key.clone(), id);
+        } else if let LookupResult::Channel(channel) = result {
+            self.lookup_bindings
+                .entry(key.clone())
+                .or_insert(channel.channel_id);
+        }
+        self.lookup_cache.insert(key, result.clone());
+        Ok(())
     }
     async fn record(
         &mut self,
@@ -108,6 +167,7 @@ async fn filtered_media_only_increments_filtered_count() -> Result<(), Error> {
     let now = Instant::now();
     let mut port = Fake::new(now);
     let mut job = Job {
+        resolved_ids: Default::default(),
         port: &mut port,
         progress: Progress::default(),
         attachments_mode: AttachmentsMode::Enabled,
@@ -151,6 +211,9 @@ impl ChannelResolver for AttachmentScript {
     }
 }
 impl Source for AttachmentScript {
+    async fn has_peer(&self, _: ChannelId) -> Result<bool, Error> {
+        Ok(true)
+    }
     fn now(&self) -> i64 {
         2_000_000_000
     }
@@ -277,8 +340,24 @@ impl Executor for AttachmentFake {
     async fn defer_account(&mut self, _: Option<u32>) -> Result<(), Error> {
         Ok(())
     }
-    async fn account_paused(&mut self) -> Result<bool, Error> {
-        Ok(false)
+    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
+        Ok(true)
+    }
+    async fn resolution_lookup(
+        &mut self,
+        _: &str,
+        _: &AddressTarget,
+    ) -> Result<Option<CachedLookup>, Error> {
+        Ok(None)
+    }
+    async fn remember_resolution(
+        &mut self,
+        _: &str,
+        _: &AddressTarget,
+        _: &LookupResult,
+        _: LookupOrigin,
+    ) -> Result<(), Error> {
+        Ok(())
     }
     async fn record(
         &mut self,
@@ -378,6 +457,9 @@ impl ChannelResolver for Script {
         Ok(LookupResult::NotFound)
     }
     async fn resolve_channel_id(&self, channel_id: ChannelId) -> Result<LookupResult, Error> {
+        if self.failure == Some(Error::Runner) {
+            std::future::pending::<()>().await;
+        }
         self.request("id")?;
         Ok(LookupResult::Channel(ResolvedChannel {
             channel_id,
@@ -388,6 +470,9 @@ impl ChannelResolver for Script {
     }
 }
 impl Source for Script {
+    async fn has_peer(&self, _: ChannelId) -> Result<bool, Error> {
+        Ok(true)
+    }
     fn now(&self) -> i64 {
         2_000_000_000
     }
@@ -423,7 +508,7 @@ async fn crash_before_first_sleep_preserves_account_deadline() -> Result<(), Err
     execute(&mut next, "pinned", &normal).await?;
     assert_eq!(
         *normal.calls.borrow(),
-        [("username", 60), ("id", 60), ("page", 60)]
+        [("id", 60), ("username", 60), ("page", 60)]
     );
     // До снятия паузы total неизвестен. В 60 с публикуется план и сразу итог.
     assert_eq!(
@@ -445,7 +530,7 @@ async fn flood_then_success_and_failure_budget() -> Result<(), Error> {
     execute(&mut port, "pinned", &flood).await?;
     assert_eq!(
         *flood.calls.borrow(),
-        [("username", 0), ("username", 60), ("id", 60), ("page", 60)]
+        [("id", 0), ("id", 60), ("username", 60), ("page", 60)]
     );
     assert_eq!(port.snapshots.last(), Some(&(60, Status::Completed, 1)));
     for (err, n) in [(Error::SessionInvalid, 1), (Error::Rpc, 3)] {
@@ -473,5 +558,430 @@ async fn stalled_resolution_still_publishes_a_heartbeat() -> Result<(), Error> {
         port.snapshots,
         [(30, Status::Running, 0), (32, Status::Failed, 0)]
     );
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn successful_telegram_requests_are_paced() -> Result<(), Error> {
+    let now = Instant::now();
+    let mut port = Fake::new(now);
+    port.rpc_interval = Duration::from_secs(1);
+    let mut job = Job {
+        resolved_ids: Default::default(),
+        port: &mut port,
+        progress: Progress::default(),
+        attachments_mode: AttachmentsMode::Enabled,
+        reconciled: Default::default(),
+        last: now,
+        changed: false,
+        page: None,
+    };
+    let first = job.telegram(async || Ok(Instant::now())).await?;
+    let second = job.telegram(async || Ok(Instant::now())).await?;
+    assert!(second.duration_since(first) >= Duration::from_secs(1));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn incomplete_registry_reuses_recorded_lookup_after_restart() -> Result<(), Error> {
+    use telegram_domain::registry::AddressTarget;
+    let start = Instant::now();
+    let name = Username::parse("old").ok_or(Error::Input)?;
+    let mut port = Fake::new(start);
+    port.lookup_cache.insert(
+        ("pinned".into(), AddressTarget::Username(name)),
+        LookupResult::NotFound,
+    );
+    let source = Script::new(start, None);
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(*source.calls.borrow(), [("id", 0), ("page", 0)]);
+    assert!(port.lookup_cache.contains_key(&(
+        "pinned".into(),
+        AddressTarget::ChannelId(ChannelId::new(42).ok_or(Error::Input)?)
+    )));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn pacing_deadline_survives_worker_recreation() -> Result<(), Error> {
+    let start = Instant::now();
+    let mut port = Fake::new(start);
+    port.rpc_interval = Duration::from_secs(2);
+    {
+        let mut job = Job {
+            resolved_ids: Default::default(),
+            port: &mut port,
+            progress: Progress::default(),
+            attachments_mode: AttachmentsMode::Enabled,
+            reconciled: Default::default(),
+            last: start,
+            changed: false,
+            page: None,
+        };
+        job.telegram(async || Ok(())).await?;
+    }
+    let mut restarted = Fake {
+        next_rpc_not_before: port.next_rpc_not_before,
+        rpc_interval: port.rpc_interval,
+        ..Fake::new(start)
+    };
+    let mut job = Job {
+        resolved_ids: Default::default(),
+        port: &mut restarted,
+        progress: Progress::default(),
+        attachments_mode: AttachmentsMode::Enabled,
+        reconciled: Default::default(),
+        last: Instant::now(),
+        changed: false,
+        page: None,
+    };
+    let actual = job.telegram(async || Ok(Instant::now())).await?;
+    assert_eq!(actual.duration_since(start), Duration::from_secs(2));
+    Ok(())
+}
+
+struct Revalidation {
+    name_for_id: &'static str,
+    owner_of_name: i64,
+    calls: RefCell<Vec<&'static str>>,
+}
+fn channel(id: i64, name: &str) -> Result<LookupResult, Error> {
+    Ok(LookupResult::Channel(ResolvedChannel {
+        channel_id: ChannelId::new(id).ok_or(Error::Input)?,
+        title: None,
+        canonical_username: Username::parse(name),
+        active_usernames: vec![],
+    }))
+}
+impl ChannelResolver for Revalidation {
+    async fn resolve_username(&self, _: &Username) -> Result<LookupResult, Error> {
+        self.calls.borrow_mut().push("username");
+        channel(self.owner_of_name, "old")
+    }
+    async fn resolve_channel_id(&self, id: ChannelId) -> Result<LookupResult, Error> {
+        self.calls.borrow_mut().push("id");
+        channel(id.as_i64(), self.name_for_id)
+    }
+}
+impl Source for Revalidation {
+    async fn has_peer(&self, _: ChannelId) -> Result<bool, Error> {
+        Ok(true)
+    }
+    fn now(&self) -> i64 {
+        2_000_000_000
+    }
+    async fn page(
+        &self,
+        _: ChannelId,
+        _: Option<i64>,
+        _: Option<i32>,
+    ) -> Result<Vec<HistoryEntry>, Error> {
+        self.calls.borrow_mut().push("page");
+        Ok(vec![])
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn stale_name_is_revalidated_by_stable_id_without_username_rpc() -> Result<(), Error> {
+    let start = Instant::now();
+    let mut port = Fake::new(start);
+    port.reuse_lookup = false;
+    port.expected_id = None;
+    let target = AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?);
+    port.lookup_cache
+        .insert(("pinned".into(), target), channel(42, "old")?);
+    let source = Revalidation {
+        name_for_id: "old",
+        owner_of_name: 42,
+        calls: RefCell::default(),
+    };
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(*source.calls.borrow(), ["id", "page"]);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn cached_binding_rejects_new_owner_even_without_source_id_in_registry() -> Result<(), Error>
+{
+    use telegram_domain::registry::{EntryOutcome, UnresolvedReason};
+    let start = Instant::now();
+    let mut port = Fake::new(start);
+    port.reuse_lookup = false;
+    port.expected_id = None;
+    let target = AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?);
+    port.lookup_cache
+        .insert(("pinned".into(), target.clone()), channel(42, "old")?);
+    // In DB the first stable binding is immutable even when the address is reassigned.
+    port.lookup_bindings.insert(
+        ("pinned".into(), target.clone()),
+        ChannelId::new(42).ok_or(Error::Input)?,
+    );
+    let source = Revalidation {
+        name_for_id: "renamed",
+        owner_of_name: 99,
+        calls: RefCell::default(),
+    };
+    let mut job = Job {
+        resolved_ids: Default::default(),
+        port: &mut port,
+        progress: Progress::default(),
+        attachments_mode: AttachmentsMode::Enabled,
+        reconciled: Default::default(),
+        last: start,
+        changed: false,
+        page: None,
+    };
+    job.collect("pinned", &source).await?;
+    assert_eq!(*source.calls.borrow(), ["id", "username"]);
+    assert!(
+        matches!(job.progress.units[0].entries[0].outcome, EntryOutcome::Unresolved {
+        reason: UnresolvedReason::OwnershipChanged{expected,actual}
+    } if expected.as_i64()==42 && actual.as_i64()==99)
+    );
+    assert_eq!(
+        port.lookup_bindings[&("pinned".into(), target)].as_i64(),
+        42
+    );
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn explicit_registry_id_uses_peer_cache_without_resolving_username_again() -> Result<(), Error>
+{
+    let start = Instant::now();
+    let mut port = Fake::new(start);
+    let source = Revalidation {
+        name_for_id: "old",
+        owner_of_name: 42,
+        calls: RefCell::default(),
+    };
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(*source.calls.borrow(), ["id", "page"]);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn review_duplicate_keeps_registry_binding_across_owner_change() -> Result<(), Error> {
+    use telegram_domain::registry::{EntryOutcome, UnresolvedReason};
+    let mut port = Fake::new(Instant::now());
+    port.duplicate = Some(RegistryInputEntry {
+        original_address: "OLD".into(),
+        expected_channel_id: None,
+    });
+    port.reuse_lookup = false;
+    let mut source = Revalidation {
+        name_for_id: "renamed",
+        owner_of_name: 99,
+        calls: RefCell::default(),
+    };
+    for pass in 0..2 {
+        if pass == 1 {
+            // Имитируем ошибочную привязку из старого checkpoint.
+            port.lookup_bindings.insert(
+                (
+                    "pinned".into(),
+                    AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?),
+                ),
+                ChannelId::new(99).ok_or(Error::Input)?,
+            );
+        }
+        let mut job = Job {
+            resolved_ids: Default::default(),
+            port: &mut port,
+            progress: Progress::default(),
+            attachments_mode: AttachmentsMode::Enabled,
+            reconciled: Default::default(),
+            last: Instant::now(),
+            changed: false,
+            page: None,
+        };
+        job.collect("pinned", &source).await?;
+        assert_eq!(job.progress.units.len(), 2);
+        for unit in &job.progress.units {
+            let entry = &unit.entries[0];
+            assert_eq!(entry.source_id().as_deref(), Some("42"));
+            assert_eq!(
+                entry.outcome,
+                EntryOutcome::Unresolved {
+                    reason: UnresolvedReason::OwnershipChanged {
+                        expected: ChannelId::new(42).ok_or(Error::Input)?,
+                        actual: ChannelId::new(99).ok_or(Error::Input)?
+                    }
+                }
+            );
+        }
+    }
+    source.name_for_id = "old";
+    source.owner_of_name = 42;
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(port.snapshots.last(), Some(&(0, Status::Completed, 1)));
+    Ok(())
+}
+
+#[derive(Default)]
+struct ColdSession {
+    peer: std::cell::Cell<bool>,
+    denied: bool,
+    id_error: Option<LookupResult>,
+    id_calls: std::cell::Cell<u32>,
+}
+impl ChannelResolver for ColdSession {
+    async fn resolve_username(&self, _: &Username) -> Result<LookupResult, Error> {
+        if self.denied {
+            return Ok(LookupResult::NotFound);
+        }
+        self.peer.set(true);
+        channel(42, "old")
+    }
+    async fn resolve_channel_id(&self, _: ChannelId) -> Result<LookupResult, Error> {
+        self.id_calls.set(self.id_calls.get() + 1);
+        if self.peer.get() {
+            return channel(42, "old");
+        }
+        if let Some(error) = &self.id_error {
+            return Ok(error.clone());
+        }
+        Ok(if self.denied {
+            LookupResult::AccessDenied
+        } else {
+            LookupResult::AccessHashUnavailable
+        })
+    }
+}
+impl Source for ColdSession {
+    async fn has_peer(&self, _: ChannelId) -> Result<bool, Error> {
+        Ok(self.peer.get())
+    }
+    fn now(&self) -> i64 {
+        2_000_000_000
+    }
+    async fn page(
+        &self,
+        _: ChannelId,
+        _: Option<i64>,
+        _: Option<i32>,
+    ) -> Result<Vec<HistoryEntry>, Error> {
+        if self.peer.get() {
+            Ok(vec![])
+        } else {
+            Err(Error::ChannelUnavailable)
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn review_missing_session_peer_recovers_by_username() -> Result<(), Error> {
+    let mut port = Fake::new(Instant::now());
+    for target in [
+        AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?),
+        AddressTarget::ChannelId(ChannelId::new(42).ok_or(Error::Input)?),
+    ] {
+        port.lookup_cache
+            .insert(("pinned".into(), target), channel(42, "old")?);
+    }
+    execute(&mut port, "pinned", &ColdSession::default()).await?;
+    assert_eq!(port.snapshots.last(), Some(&(0, Status::Completed, 1)));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn review_denied_id_is_queried_once_per_pass() -> Result<(), Error> {
+    let mut port = Fake::new(Instant::now());
+    port.reuse_lookup = false;
+    let source = ColdSession {
+        denied: true,
+        ..Default::default()
+    };
+    for calls in 1..=2 {
+        execute(&mut port, "pinned", &source).await?;
+        assert_eq!(source.id_calls.get(), calls);
+        assert_eq!(port.snapshots.last(), Some(&(0, Status::Partial, 1)));
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn latest_of_server_and_preventive_deadlines_controls_retries() -> Result<(), Error> {
+    for (pause, first_retry) in [(1, 3), (5, 5)] {
+        let start = Instant::now();
+        let mut port = Fake::new(start);
+        port.rpc_interval = Duration::from_secs(3);
+        let source = Script::new(start, Some(Error::FloodWait(Some(pause))));
+        execute(&mut port, "pinned", &source).await?;
+        assert_eq!(
+            *source.calls.borrow(),
+            [
+                ("id", 0),
+                ("id", first_retry),
+                ("username", first_retry + 3),
+                ("page", first_retry + 6)
+            ]
+        );
+    }
+    Ok(())
+}
+
+fn cold_registry(numeric_first: bool) -> Fake {
+    let mut port = Fake::new(Instant::now());
+    port.numeric_first = numeric_first;
+    port.duplicate = Some(RegistryInputEntry {
+        original_address: "42".into(),
+        expected_channel_id: None,
+    });
+    port
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_session_username_restores_following_numeric_address() -> Result<(), Error> {
+    for error in [
+        LookupResult::AccessHashUnavailable,
+        LookupResult::AccessDenied,
+        LookupResult::NotFound,
+    ] {
+        let mut port = cold_registry(false);
+        let source = ColdSession {
+            id_error: Some(error.clone()),
+            ..Default::default()
+        };
+        execute(&mut port, "pinned", &source).await?;
+        assert_eq!(
+            port.snapshots.last(),
+            Some(&(0, Status::Completed, 1)),
+            "{error:?}"
+        );
+        assert_eq!(source.id_calls.get(), 1);
+    }
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_session_numeric_first_keeps_its_original_outcome() -> Result<(), Error> {
+    let mut port = cold_registry(true);
+    let source = ColdSession::default();
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(port.snapshots.last(), Some(&(0, Status::Partial, 2)));
+    assert!(source.peer.get());
+    assert_eq!(source.id_calls.get(), 1);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn cold_session_new_owner_does_not_restore_expected_id() -> Result<(), Error> {
+    let mut port = cold_registry(false);
+    let id = ChannelId::new(42).ok_or(Error::Input)?;
+    port.lookup_cache.insert(
+        ("pinned".into(), AddressTarget::ChannelId(id)),
+        LookupResult::NotFound,
+    );
+    let source = Revalidation {
+        name_for_id: "renamed",
+        owner_of_name: 99,
+        calls: RefCell::default(),
+    };
+    execute(&mut port, "pinned", &source).await?;
+    assert_eq!(*source.calls.borrow(), ["username"]);
+    assert_eq!(port.snapshots.last(), Some(&(0, Status::Partial, 2)));
+    let old = AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?);
+    assert_eq!(port.lookup_bindings[&("pinned".into(), old)], id);
     Ok(())
 }
