@@ -190,7 +190,7 @@ def run():
         runs=runs,
         spans={n: [e.start, e.end] for n, e in snap.items()},
         manifest=dict(
-            rules="synthetic/1",
+            rules="synthetic/2",
             version=len(log),
             input=snap[ALIAS.name].digest,
             log=digest(events),

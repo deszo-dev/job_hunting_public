@@ -18,11 +18,50 @@ class Input(unittest.TestCase):
         row = self.row
         self.assertTrue(a.valid(row, self.snap))
         out = a.export(row, ("a", "b", "c"))
+        leaf = {"concept": "a", "limit": [">=", 3, "года"]}
         self.assertEqual(
-            out.required, ({"if": ["дежурства", {"or": ["a", {"and": ["b", "c"]}]}]},)
+            out.required, ({"if": ["дежурства", {"or": [leaf, {"and": ["b", "c"]}]}]},)
         )
-        self.assertEqual(out.details, ('["a",">=",3,"года"]',))
-        self.assertEqual(a.g4.project(out, "base"), (None, ["if"]))
+        self.assertEqual(out.details, ())
+        for level in ("base", "detail"):
+            self.assertEqual(a.g4.project(out, level), (None, ["if"]))
+
+    def test_limit_stays_under_operator(self):
+        leaf = {"concept": "a", "limit": [">=", 3, "года"]}
+        for root, expected in [
+            (("not", 0), {"not": leaf}),
+            (("if", "дежурства", 0), {"if": ["дежурства", leaf]}),
+            (("or", 0, 1), {"or": [leaf, "b"]}),
+            (("and", 1, 0), {"and": ["b", leaf]}),
+        ]:
+            with self.subTest(root=root):
+                n = 2 if root[0] in ("or", "and") else 1
+                row = replace(self.row, facts=self.row.facts[:n], roots=(root,))
+                self.assertTrue(a.valid(row, a.freeze((row,))))
+                out = a.export(row, ("a", "b")[:n])
+                self.assertEqual(out.details, ())
+                self.assertEqual(out.required, (expected,))
+                for level in ("base", "detail"):
+                    self.assertEqual(a.g4.project(out, level), (None, [root[0]]))
+
+    def test_optional_limit_does_not_change_required_profile(self):
+        fact = replace(self.row.facts[0], mode="optional")
+        row = replace(self.row, facts=(fact, a.Fact("B")), roots=(0, 1))
+        self.assertTrue(a.valid(row, a.freeze((row,))))
+        out = a.export(row, ("a", "b"))
+        self.assertEqual(out.optional, ({"concept": "a", "limit": [">=", 3, "года"]},))
+        self.assertEqual(out.details, ())
+        for level in ("base", "detail"):
+            self.assertEqual(a.g4.project(out, level), (frozenset({"b"}), []))
+
+    def test_direct_required_limit_only_affects_detail(self):
+        row = replace(self.row, facts=self.row.facts[:1], roots=(0,))
+        self.assertTrue(a.valid(row, a.freeze((row,))))
+        out = a.export(row, ("a",))
+        detail = '["a",">=",3,"года"]'
+        self.assertEqual(out.details, (detail,))
+        self.assertEqual(a.g4.project(out, "base"), (frozenset({"a"}), []))
+        self.assertEqual(a.g4.project(out, "detail"), (frozenset({"a", detail}), []))
 
     def test_reject_incomplete_even_if_frozen(self):
         for roots in [

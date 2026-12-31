@@ -1,6 +1,6 @@
 """Однопоточный журнал. Срез и поиск целиком выводятся из действующих решений."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 from adapter import Fact, text
 
@@ -43,6 +43,7 @@ class View:
     forms: tuple[Form, ...]
     bindings: dict
     relations: tuple
+    suspended: dict[str, Decision] = field(default_factory=dict)
 
 
 def replay(log, facts):
@@ -104,21 +105,17 @@ def replay(log, facts):
                 raise ValueError("Операция")
             if d.op in ("concept", "alias"):
                 forms[d.id] = Form(key(f.term), f.scope, dst, d.id, d.op == "alias")
-        if d.op in ("concept", "alias", "revoke"):
-            # Новая коллизия имени также требует пересмотра старых привязок.
-            current = View(len(seen) + 1, tuple(forms.values()), {}, ())
-            links = {
-                i: (s, ref)
-                for i, (s, ref) in links.items()
-                if proof(current, facts[s]) == forms[ref]
-            }
         seen[d.id] = d
-    return View(
-        len(seen),
-        tuple(forms.values()),
-        {s: forms[ref].target for s, ref in links.values()},
-        tuple(relations.values()),
-    )
+
+    # Конфликт меняет только видимость на данном срезе. Исходное решение
+    # остаётся доступным для прямого отзыва до снятия конфликта.
+    current = View(len(seen), tuple(forms.values()), {}, tuple(relations.values()))
+    for decision, (source, witness) in links.items():
+        if proof(current, facts[source]) == forms[witness]:
+            current.bindings[source] = forms[witness].target
+        else:
+            current.suspended[source] = seen[decision]
+    return current
 
 
 def grams(s):

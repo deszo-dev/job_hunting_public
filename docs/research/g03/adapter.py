@@ -134,16 +134,26 @@ def export(row, links):
     if not links or len(links) != len(row.facts) or not all(links):
         return g4.Offer(row.name, row.kind, ({"unknown": None},))
     required, details, optional = [], [], []
+
+    def scoped(i):
+        limit = row.facts[i].limit
+        return {"concept": links[i], "limit": list(limit)} if limit else links[i]
+
     for root in row.roots:
-        if type(root) is int and row.facts[root].mode == "optional":
-            optional.append(links[root])
-        else:
-            required.append(tree(root, links.__getitem__))
-    for f, concept in zip(row.facts, links):
-        if f.limit and f.mode == "required":
+        if type(root) is not int:
+            required.append(tree(root, scoped))
+            continue
+        fact = row.facts[root]
+        if fact.mode == "optional":
+            optional.append(scoped(root))
+            continue
+        required.append(links[root])
+        if fact.limit:
             details.append(
                 json.dumps(
-                    [concept, *f.limit], ensure_ascii=False, separators=(",", ":")
+                    [links[root], *fact.limit],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
                 )
             )
     return g4.Offer(

@@ -82,3 +82,20 @@ class Pilot(unittest.TestCase):
                 )
         self.assertEqual(*results)
         self.assertTrue(json.loads(results[0])["runs"])
+
+    def test_qualified_projection_in_report(self):
+        projection = {r["id"]: r for r in p.run()["runs"]["B/3"]["projection"]}
+        for name, years in [("conditional", 2), ("negative", 1), ("wish", 4)]:
+            self.assertEqual(projection[name]["details"], ())
+            leaf = {
+                "concept": "py",
+                "limit": [">=", years, "год" if years == 1 else "года"],
+            }
+            if name == "wish":
+                self.assertEqual(projection[name]["optional"], (leaf,))
+            elif name == "negative":
+                self.assertEqual(projection[name]["required"], ({"not": leaf},))
+            else:
+                self.assertEqual(
+                    projection[name]["required"][0]["if"][1]["or"][0], leaf
+                )

@@ -102,3 +102,46 @@ class Catalog(unittest.TestCase):
         ambiguous = bound + (c.entry(bound, "alias", "a", "b", "Ошибка проверки"),)
         self.assertEqual(self.view(bound).bindings, {"x": "a"})
         self.assertEqual(self.view(ambiguous).bindings, {})
+
+    def test_conflict_is_reversible_and_replay_stable(self):
+        self.facts["x"] = Fact("C")
+        bound = self.log + (c.entry(self.log, "bind", "x", "d1", "Точное имя"),)
+        conflict = bound + (c.entry(bound, "alias", "a", "b", "Ошибка"),)
+        restored = conflict + (c.entry(conflict, "revoke", "d4", "", "Исправление"),)
+        self.assertEqual(self.view(restored).bindings, {"x": "a"})
+        self.assertEqual(self.view(conflict).bindings, {})
+        self.assertEqual(self.view(conflict).suspended, {"x": bound[-1]})
+        self.assertEqual(self.view(restored).suspended, {})
+        self.assertEqual(self.view(restored).forms, self.view(bound).forms)
+        self.assertEqual(self.view(restored), self.view(restored + (restored[-1],)))
+        self.assertEqual(self.view(restored[:-1]), self.view(conflict))
+
+    def test_revoke_while_suspended_prevents_revival(self):
+        alias = self.log + (c.entry(self.log, "alias", "x", "a", "Основание"),)
+        bound = alias + (c.entry(alias, "bind", "y", "d3", "Алиас"),)
+        conflict = bound + (c.entry(bound, "alias", "x", "b", "Конфликт"),)
+        self.assertEqual(self.view(conflict).bindings, {})
+        for decision in ("d3", "d4"):
+            with self.subTest(revoked=decision):
+                deleted = conflict + (
+                    c.entry(conflict, "revoke", decision, "", "Прямой отзыв"),
+                )
+                cleared = deleted + (
+                    c.entry(deleted, "revoke", "d5", "", "Снятие конфликта"),
+                )
+                again = cleared + (
+                    c.entry(cleared, "alias", "x", "a", "Новое основание"),
+                )
+                self.assertEqual(self.view(again).bindings, {})
+                self.assertEqual(self.view(again).suspended, {})
+
+    def test_two_conflicts_require_both_revocations(self):
+        self.facts["x"] = Fact("C")
+        log = self.log + (c.entry(self.log, "bind", "x", "d1", "Точное имя"),)
+        for _ in range(2):
+            log += (c.entry(log, "alias", "a", "b", "Конфликт"),)
+        log += (c.entry(log, "revoke", "d4", "", "Первый отзыв"),)
+        self.assertEqual(self.view(log).bindings, {})
+        self.assertEqual(self.view(log).suspended["x"].id, "d3")
+        log += (c.entry(log, "revoke", "d5", "", "Второй отзыв"),)
+        self.assertEqual(self.view(log).bindings, {"x": "a"})
