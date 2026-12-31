@@ -1,10 +1,32 @@
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 from bridge import adapter, catalog, check_panel, panel, pilot, snapshot
 
 
 class Bridge(unittest.TestCase):
+    def setUp(self):
+        data = pilot.run()
+        self.rows = (
+            *panel.HISTORY,
+            panel.ALIAS,
+            *panel.QUERIES,
+            panel.offer("mistake", "JavaFX"),
+        )
+        self.manifest = data["manifest"]
+        journal = data["log"] + data["runs"]["A1/3"]["decisions"]
+        self.events = tuple(catalog.Decision(**item) for item in journal)
+
+    def replay_supplied(self, rows, events):
+        evidence = adapter.freeze(rows)
+        manifest = dict(
+            self.manifest,
+            input=evidence["base"].digest,
+            version=len(events),
+            log=pilot.digest([asdict(d) for d in events]),
+        )
+        return snapshot(rows, evidence, events, manifest)
+
     def test_projection_and_scope(self):
         report = check_panel()
         self.assertIn("states", report)
@@ -32,14 +54,9 @@ class Bridge(unittest.TestCase):
         self.assertLess(first["version"], restored["version"])
 
     def test_evidence_and_manifest_must_match(self):
-        rows = (
-            *panel.HISTORY,
-            panel.ALIAS,
-            *panel.QUERIES,
-            panel.offer("mistake", "JavaFX"),
-        )
+        rows = self.rows
         evidence = dict(adapter.freeze(rows))
-        manifest = pilot.run()["manifest"]
+        manifest = self.manifest
         events = pilot.seed()
         for patch in (
             dict(version=0),
@@ -54,27 +71,39 @@ class Bridge(unittest.TestCase):
             with self.assertRaises(ValueError):
                 snapshot(rows, dict(evidence, **{name: changed}), events, manifest)
 
-    def test_replay_never_uses_old_roots_for_another_snapshot(self):
-        data = pilot.run()
-        rows = (
-            *panel.HISTORY,
-            panel.ALIAS,
-            *panel.QUERIES,
-            panel.offer("mistake", "JavaFX"),
-        )
+    def test_original_snapshot_and_journal_replay(self):
+        state = self.replay_supplied(self.rows, self.events)
+        self.assertEqual(state["base"]["vacancy"]["base"], ["nest", "py"])
+        self.assertEqual(self.replay_supplied(self.rows, self.events), state)
+
+    def test_reissued_manifest_cannot_redefine_concept_or_change_scope(self):
         changed = tuple(
-            replace(row, roots=(("not", 0), 1)) if row.name == "base" else row
-            for row in rows
+            replace(
+                row,
+                facts=tuple(
+                    replace(f, term="Rust") if f.term == "Python" else f
+                    for f in row.facts
+                ),
+            )
+            for row in self.rows
         )
-        evidence = adapter.freeze(changed)
-        journal = data["log"] + data["runs"]["A1/3"]["decisions"]
-        events = tuple(catalog.Decision(**item) for item in journal)
-        manifest = dict(
-            data["manifest"],
-            input=evidence["base"].digest,
-            version=len(events),
-            log=pilot.digest(journal),
+        with self.assertRaises(ValueError):
+            self.replay_supplied(changed, self.events)
+        for rev in (1, 2):
+            with self.subTest(rev=rev):
+                negated = tuple(
+                    replace(row, rev=rev, roots=(("not", 0), 1))
+                    if row.name == "base"
+                    else row
+                    for row in self.rows
+                )
+                with self.assertRaises(ValueError):
+                    self.replay_supplied(negated, self.events)
+
+    def test_same_document_cannot_authorize_rewritten_decision(self):
+        changed = (
+            *self.events[:-1],
+            replace(self.events[-1], reason="Другое основание"),
         )
-        state = snapshot(changed, evidence, events, manifest)
-        self.assertEqual(state["excluded"].get("base"), ["not"])
-        self.assertNotIn("base", state["detail"]["vacancy"])
+        with self.assertRaises(ValueError):
+            self.replay_supplied(self.rows, changed)

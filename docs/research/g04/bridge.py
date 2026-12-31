@@ -16,6 +16,40 @@ finally:
     sys.path.pop(0)
 
 
+# Опора synthetic/2 и допустимые префиксы A1/3 с контролем конфликта.
+# Значения сверены с исходным прогоном 726e02f и хранятся вне манифеста.
+PANEL_DIGEST = "030cafe84a6a57371e03e2d3b301228213a874c4c91f05c708507bda91ae7663"
+TRUSTED_CUTS = frozenset(
+    {
+        (
+            PANEL_DIGEST,
+            19,
+            "0b820453553aba31c4f999e2de58019f05b326f12e3ff372634040224ed6e372",
+        ),
+        (
+            PANEL_DIGEST,
+            41,
+            "ec95592bb07bd20f9d318287600472755fe6f4cb513dcc6c6c5404b5340f1b7e",
+        ),
+        (
+            PANEL_DIGEST,
+            42,
+            "1b21f11a61bd3315f90b8ef78014c1eb78ca744f83e8e53150ec7ad9fae73fbb",
+        ),
+        (
+            PANEL_DIGEST,
+            43,
+            "6ca10bf6fc8e1fbccbc774ad1b1ebef599c04c5185b1cbb1e011d43ba6c4b787",
+        ),
+        (
+            PANEL_DIGEST,
+            44,
+            "653dd15f23752ae68fbe1e7fa481e25e31127439df2d189081bf244ccb8e4699",
+        ),
+    }
+)
+
+
 def snapshot(rows, evidence, events, manifest):
     """Отдельная проверка опоры и журнала перед каждой проекцией."""
     if (
@@ -25,6 +59,9 @@ def snapshot(rows, evidence, events, manifest):
         or any(e.digest != manifest["input"] for e in evidence.values())
     ):
         raise ValueError("Изменён вход, журнал или формат G-03")
+    cut = (manifest["input"], manifest["version"], manifest["log"])
+    if cut not in TRUSTED_CUTS:
+        raise ValueError("Нет подтверждения журнала для этого снимка G-03")
     facts = {
         pilot.ref(row, i): fact
         for row in rows
