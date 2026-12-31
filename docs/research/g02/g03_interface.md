@@ -81,7 +81,7 @@
 - Оффер с `boundary_valid=false`, пустыми `boundary_intervals`, ошибкой схемы/несовпадением `offer_id` в Pass 2 или verifier, отсутствующим verifier, `is_false_offer=true`, `offer_type_valid=false`, `offer_gate_passed=false` или дублями `offer_id` полностью исключается из handoff (все его факты попадают в `dropped_rejected_fact_count`).
 - Дубли `fact_id` в Pass 2 и дубли `fact_id`/`root_id` в verifier не принимаются (`duplicate_fact_id`, `duplicate_verifier_fact_id`, `duplicate_verifier_logic_root_id`).
 - При отклонении любого факта в `logic_tree` дерево помечается `rejected` и полностью исключается из верхнеуровневого `logic_trees` и вложенного `facts[].logic_tree`; выжившие участники дерева переводятся из `accepted` в `unresolved` (`broken_logic_expression_rejected_sibling`), чтобы не превращать оставшуюся альтернативу в безусловное требование и не протаскивать ссылки на отклонённые факты.
-- При ошибке компиляции DAG (`dangling_node_ref`, цикл, неверная арность, неразрешённый `condition_evidence`) все достижимые из сломанного корня факты получают статус `unresolved` (`broken_logic_dag`); при неатрибутируемой ошибке корня (`unattributed_logic_dag_error`) блокируется плоский `accepted` для всех фактов оффера.
+- При ошибке компиляции DAG (`dangling_node_ref`, цикл, неверная арность, неразрешённый `condition_evidence`, `missing_root_expression_ids`, `unreachable_logic_node`, `duplicate_root_id`, взаимоисключающие поля `op`) все достижимые факты получают статус `unresolved` (`broken_logic_dag`); при неатрибутируемой ошибке (`unattributed_logic_dag_error`) блокируется плоский `accepted` для всех фактов оффера. Корректный пустой граф (`logic_nodes=[]`, `root_expression_ids=[]`) остаётся допустимым.
 
 ## Локальная проверка и экспорт
 

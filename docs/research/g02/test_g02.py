@@ -967,6 +967,232 @@ class FailClosedGateRegressionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             export_g03_handoff(tampered_unr)
 
+    def test_blocker5_missing_roots_and_partial_roots_block_unconditional_acceptance(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK5A", "Rust or Python.")
+        p1 = make_pass1_single()
+        or_nodes = [
+            {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+            {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+            {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+        ]
+        # Case A: empty root_expression_ids with populated OR graph
+        p2_empty = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python")], logic_nodes=or_nodes, roots=[])}
+        l1_empty = verify_layer1(rec, p1, p2_empty, schemas)
+        self.assertIn("missing_root_expression_ids", l1_empty["offers"][0]["logic_errors"])
+        self.assertIn("unreachable_logic_node:L1", l1_empty["offers"][0]["logic_errors"])
+        ver = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2")],
+                "logic_verdicts": [],
+                "summary_notes": "ok",
+            }
+        }
+        final_empty = apply_verification_gate(l1_empty, ver, schemas)
+        self.assertEqual(final_empty["offers"][0]["accepted_facts"], [])
+        self.assertEqual(sorted(f["fact_id"] for f in final_empty["offers"][0]["unresolved_facts"]), ["F1", "F2"])
+        h_empty = export_g03_handoff(final_empty)
+        self.assertEqual(h_empty["logic_trees"], [])
+        self.assertEqual([f for f in h_empty["facts"] if f["verification_status"] == "accepted"], [])
+
+        # Case B: partial roots=["R1"] leaving L1 and R2 unreachable
+        p2_partial = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python")], logic_nodes=or_nodes, roots=["R1"])}
+        l1_partial = verify_layer1(rec, p1, p2_partial, schemas)
+        self.assertIn("unreachable_logic_node:L1", l1_partial["offers"][0]["logic_errors"])
+        self.assertIn("unreachable_logic_node:R2", l1_partial["offers"][0]["logic_errors"])
+        ver_partial = {
+            "O1": {
+                **ver["O1"],
+                "logic_verdicts": [{"root_id": "R1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+            }
+        }
+        final_partial = apply_verification_gate(l1_partial, ver_partial, schemas)
+        self.assertEqual(final_partial["offers"][0]["accepted_facts"], [])
+        self.assertEqual(sorted(f["fact_id"] for f in final_partial["offers"][0]["unresolved_facts"]), ["F1", "F2"])
+        h_partial = export_g03_handoff(final_partial)
+        self.assertEqual([f for f in h_partial["facts"] if f["verification_status"] == "accepted"], [])
+        self.assertEqual(h_partial["logic_trees"], [])
+
+    def test_blocker5_hidden_unreachable_cycle_and_valid_tree_plus_orphan(self) -> None:
+        from gate import apply_verification_gate, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK5B", "Rust or Python. Go.")
+        p1 = make_pass1_single()
+        # Case A: valid tree L1=OR(R1, R2) + unrelated orphan R3(ref F3)
+        p2_orphan = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python"), make_fact("F3", "Go", "Go")],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R3", "op": "ref", "fact_id": "F3", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L1"],
+            )
+        }
+        ver_a = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2"), _accept_verdict("F3")],
+                "logic_verdicts": [{"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        l1_a = verify_layer1(rec, p1, p2_orphan, schemas)
+        self.assertIn("unreachable_logic_node:R3", l1_a["offers"][0]["logic_errors"])
+        final_a = apply_verification_gate(l1_a, ver_a, schemas)
+        self.assertEqual(sorted(f["fact_id"] for f in final_a["offers"][0]["accepted_facts"]), ["F1", "F2"])
+        self.assertEqual([f["fact_id"] for f in final_a["offers"][0]["unresolved_facts"]], ["F3"])
+        self.assertIn("broken_logic_dag", final_a["offers"][0]["unresolved_facts"][0]["unresolved_reason"])
+
+        # Case B: unreachable pure cycle with no fact attribution -> conservatively demote all offer facts
+        p2_cycle = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust")],
+                logic_nodes=[
+                    {"node_id": "C1", "op": "or", "fact_id": None, "child_ids": ["C2", "C2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "C2", "op": "and", "fact_id": None, "child_ids": ["C1", "C1"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=[],
+            )
+        }
+        l1_b = verify_layer1(rec, p1, p2_cycle, schemas)
+        self.assertTrue(any("cycle_detected" in e for e in l1_b["offers"][0]["logic_errors"]))
+        ver_b = {"O1": {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}}
+        final_b = apply_verification_gate(l1_b, ver_b, schemas)
+        self.assertEqual(final_b["offers"][0]["accepted_facts"], [])
+        self.assertIn("unattributed_logic_dag_error", final_b["offers"][0]["unresolved_facts"][0]["unresolved_reason"])
+
+        # Case C: valid tree + unreachable node referencing nonexistent F999 -> unattributed error blocks all
+        p2_dangling_unreach = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python")],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R9", "op": "ref", "fact_id": "F999", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L1"],
+            )
+        }
+        l1_c = verify_layer1(rec, p1, p2_dangling_unreach, schemas)
+        self.assertTrue(any("dangling_fact_ref:R9:F999" in e for e in l1_c["offers"][0]["logic_errors"]))
+        ver_c = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2")],
+                "logic_verdicts": [{"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        final_c = apply_verification_gate(l1_c, ver_c, schemas)
+        self.assertEqual(final_c["offers"][0]["accepted_facts"], [])
+        self.assertEqual(sorted(f["fact_id"] for f in final_c["offers"][0]["unresolved_facts"]), ["F1", "F2"])
+
+    def test_blocker5_duplicate_roots_and_mutually_exclusive_node_fields(self) -> None:
+        from gate import apply_verification_gate, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK5C", "Rust or Python.")
+        p1 = make_pass1_single()
+        or_nodes = [
+            {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+            {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+            {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+        ]
+        ver = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2")],
+                "logic_verdicts": [{"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        # Duplicate root
+        p2_dup = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python")], logic_nodes=or_nodes, roots=["L1", "L1"])}
+        l1_dup = verify_layer1(rec, p1, p2_dup, schemas)
+        self.assertIn("duplicate_root_id:L1", l1_dup["offers"][0]["logic_errors"])
+        final_dup = apply_verification_gate(l1_dup, ver, schemas)
+        self.assertEqual(final_dup["offers"][0]["accepted_facts"], [])
+        self.assertEqual(sorted(f["fact_id"] for f in final_dup["offers"][0]["unresolved_facts"]), ["F1", "F2"])
+
+        # Mutually exclusive field violations
+        bad_node_cases = [
+            ("ref_with_children", [
+                {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": ["R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+            ], ["R1"]),
+            ("ref_with_negation_kind", [
+                {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": "excluded", "reason": None},
+            ], ["R1"]),
+            ("or_with_fact_id", [
+                {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                {"node_id": "L1", "op": "or", "fact_id": "F1", "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+            ], ["L1"]),
+            ("and_with_condition_text", [
+                {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                {"node_id": "L1", "op": "and", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": "cond", "condition_evidence": [], "negation_kind": None, "reason": None},
+            ], ["L1"]),
+            ("if_with_reason", [
+                {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                {"node_id": "L1", "op": "if", "fact_id": None, "child_ids": ["R1"], "condition_fact_id": None, "condition_text": "cond", "condition_evidence": [], "negation_kind": None, "reason": "some_reason"},
+            ], ["L1"]),
+        ]
+        for label, nodes, roots in bad_node_cases:
+            with self.subTest(case=label):
+                p2_bad = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python")], logic_nodes=nodes, roots=roots)}
+                l1_bad = verify_layer1(rec, p1, p2_bad, schemas)
+                self.assertTrue(
+                    any(("invalid_field_for_op" in e or "ref_with_children" in e) for e in l1_bad["offers"][0]["logic_errors"]),
+                    l1_bad["offers"][0]["logic_errors"],
+                )
+                final_bad = apply_verification_gate(l1_bad, ver, schemas)
+                self.assertNotIn("F1", [f["fact_id"] for f in final_bad["offers"][0]["accepted_facts"]])
+                self.assertIn("F1", [f["fact_id"] for f in final_bad["offers"][0]["unresolved_facts"]])
+                if label in ("ref_with_children", "or_with_fact_id", "and_with_condition_text"):
+                    self.assertEqual(final_bad["offers"][0]["accepted_facts"], [])
+
+    def test_valid_empty_logic_graph_still_accepted(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-EMPTY-DAG", "Rust.")
+        p1 = make_pass1_single()
+        p2 = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust")], logic_nodes=[], roots=[])}
+        l1 = verify_layer1(rec, p1, p2, schemas)
+        self.assertEqual(l1["offers"][0]["logic_errors"], [])
+        ver = {"O1": {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}}
+        final = apply_verification_gate(l1, ver, schemas)
+        self.assertEqual([f["fact_id"] for f in final["offers"][0]["accepted_facts"]], ["F1"])
+        handoff = export_g03_handoff(final)
+        self.assertEqual(len(handoff["offers"]), 1)
+        self.assertEqual(len(handoff["facts"]), 1)
+        self.assertEqual(handoff["unresolved_fact_count"], 0)
+        self.assertEqual(handoff["logic_trees"], [])
+
 
 class MetricsAndPrivacyTests(unittest.TestCase):
     def test_synthetic_controls_files_integrity(self) -> None:

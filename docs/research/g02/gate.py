@@ -503,6 +503,9 @@ def compile_logic_trees_detailed(
     preferred_intervals: list[tuple[int, int]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], set[str], bool]:
     """Compile flat DAG logic_nodes into nested AST trees with fail-closed error attribution."""
+    if not logic_nodes and not root_ids:
+        return [], [], set(), False
+
     errors: list[str] = []
     affected_fact_ids: set[str] = set()
     has_unattributed_error = False
@@ -533,6 +536,54 @@ def compile_logic_trees_detailed(
                     affected_fact_ids.add(node["condition_fact_id"])
         return [], sorted(set(errors)), affected_fact_ids, has_unattributed_error
 
+    def validate_node_fields(nid: str, node: dict[str, Any]) -> list[str]:
+        op = node.get("op")
+        if op not in ("ref", "and", "or", "not", "if", "unresolved"):
+            return [f"invalid_logic_op:{nid}:{op}"]
+        errs: list[str] = []
+        has_children = bool(node.get("child_ids"))
+        has_fact = node.get("fact_id") is not None
+        has_cond_fact = node.get("condition_fact_id") is not None
+        has_cond_text = node.get("condition_text") is not None
+        has_cond_ev = bool(node.get("condition_evidence"))
+        has_neg_kind = node.get("negation_kind") is not None
+        has_reason = node.get("reason") is not None
+
+        if op == "ref":
+            if has_children:
+                errs.append(f"ref_with_children:{nid}")
+            if has_cond_fact or has_cond_text or has_cond_ev or has_neg_kind or has_reason:
+                errs.append(f"invalid_field_for_op:{nid}:ref")
+        elif op in ("and", "or"):
+            if has_fact or has_cond_fact or has_cond_text or has_cond_ev or has_neg_kind or has_reason:
+                errs.append(f"invalid_field_for_op:{nid}:{op}")
+        elif op == "not":
+            if has_fact or has_cond_fact or has_cond_text or has_cond_ev or has_reason:
+                errs.append(f"invalid_field_for_op:{nid}:not")
+        elif op == "if":
+            if has_fact or has_neg_kind or has_reason:
+                errs.append(f"invalid_field_for_op:{nid}:if")
+        elif op == "unresolved":
+            if has_neg_kind:
+                errs.append(f"invalid_field_for_op:{nid}:unresolved")
+        return errs
+
+    def collect_reachable_nodes(start_nids: list[str]) -> set[str]:
+        visited: set[str] = set()
+        stack = [s for s in start_nids if isinstance(s, str) and s in node_map]
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            nd = node_map.get(cur)
+            if not nd:
+                continue
+            for cid in nd.get("child_ids") or []:
+                if isinstance(cid, str) and cid in node_map:
+                    stack.append(cid)
+        return visited
+
     def collect_reachable_facts(start_nid: str) -> set[str]:
         found: set[str] = set()
         visited: set[str] = set()
@@ -561,6 +612,10 @@ def compile_logic_trees_detailed(
             errors.append(f"cycle_detected:{nid}")
             return None, False
         node = node_map[nid]
+        field_errs = validate_node_fields(nid, node)
+        if field_errs:
+            errors.extend(field_errs)
+            return None, False
         op = node.get("op")
         next_visiting = visiting | {nid}
 
@@ -572,6 +627,14 @@ def compile_logic_trees_detailed(
             return {"node_id": nid, "op": "ref", "fact_id": fid}, True
 
         if op == "unresolved":
+            ufid = node.get("fact_id")
+            if ufid is not None and ufid not in valid_fact_ids:
+                errors.append(f"dangling_fact_ref:{nid}:{ufid}")
+                return None, False
+            ucfid = node.get("condition_fact_id")
+            if ucfid is not None and ucfid not in valid_fact_ids:
+                errors.append(f"dangling_condition_fact_ref:{nid}:{ucfid}")
+                return None, False
             cond_ev_res = []
             cond_ok = True
             for sp in node.get("condition_evidence") or []:
@@ -595,7 +658,7 @@ def compile_logic_trees_detailed(
             return {
                 "node_id": nid,
                 "op": "unresolved",
-                "fact_id": node.get("fact_id"),
+                "fact_id": ufid,
                 "children": children,
                 "condition_text": node.get("condition_text"),
                 "condition_evidence": cond_ev_res,
@@ -651,17 +714,60 @@ def compile_logic_trees_detailed(
             tree_node["condition_evidence"] = cond_ev_res
         return tree_node, True
 
+    raw_roots = list(root_ids or [])
+    valid_root_strs = [r for r in raw_roots if isinstance(r, str) and r]
+    if len(valid_root_strs) != len(raw_roots):
+        errors.append("invalid_root_id")
+        has_unattributed_error = True
+
+    root_counts = Counter(valid_root_strs)
+    dup_roots = {rid for rid, cnt in root_counts.items() if cnt > 1}
+    for rid in sorted(dup_roots):
+        errors.append(f"duplicate_root_id:{rid}")
+        reachable = collect_reachable_facts(rid)
+        if reachable & valid_fact_ids:
+            affected_fact_ids.update(reachable & valid_fact_ids)
+        if not (reachable & valid_fact_ids) or (reachable - valid_fact_ids):
+            has_unattributed_error = True
+
     trees: list[dict[str, Any]] = []
-    for rid in root_ids or []:
+    for rid in valid_root_strs:
+        if rid in dup_roots:
+            continue
         t, ok = build(rid, set())
         if ok and t is not None:
             trees.append(t)
         else:
             reachable = collect_reachable_facts(rid)
-            if reachable:
-                affected_fact_ids.update(reachable)
-            else:
+            if reachable & valid_fact_ids:
+                affected_fact_ids.update(reachable & valid_fact_ids)
+            if not (reachable & valid_fact_ids) or (reachable - valid_fact_ids):
                 has_unattributed_error = True
+
+    # Audit reachability from declared roots (catches missing roots, partial roots, orphan cycles/nodes)
+    reachable_nodes = collect_reachable_nodes([r for r in valid_root_strs if r not in dup_roots])
+    unreachable_nids = sorted(set(node_map.keys()) - reachable_nodes)
+    children_of_unreachable: set[str] = set()
+    if unreachable_nids:
+        if not valid_root_strs:
+            errors.append("missing_root_expression_ids")
+        for nid in unreachable_nids:
+            errors.append(f"unreachable_logic_node:{nid}")
+            for cid in node_map[nid].get("child_ids") or []:
+                if isinstance(cid, str):
+                    children_of_unreachable.add(cid)
+            # Validate unreachable subgraph for hidden cycles, dangling refs, arity, and field conflicts
+            build(nid, set())
+            reachable = collect_reachable_facts(nid)
+            valid_hits = reachable & valid_fact_ids
+            if valid_hits:
+                affected_fact_ids.update(valid_hits)
+            if not valid_hits or (reachable - valid_fact_ids):
+                has_unattributed_error = True
+
+    if children_of_unreachable:
+        trees = [t for t in trees if t.get("node_id") not in children_of_unreachable]
+
     return trees, sorted(set(errors)), affected_fact_ids, has_unattributed_error
 
 
