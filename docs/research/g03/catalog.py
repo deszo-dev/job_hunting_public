@@ -52,7 +52,8 @@ def replay(log, facts):
                 raise ValueError("Изменён повтор")
             continue
         if (
-            d.previous != len(seen)
+            type(d.previous) is not int
+            or d.previous != len(seen)
             or not all(map(text, (d.id, d.author, d.reviewer, d.reason)))
             or key(d.author) == key(d.reviewer)
         ):
@@ -94,7 +95,8 @@ def replay(log, facts):
                 if dst not in forms or any(s == src for s, _ in links.values()):
                     raise ValueError("Нет основания или уже привязано")
                 form = forms[dst]
-                if form.scope != f.scope or form.name not in (key(f.term), key(f.also)):
+                current = View(len(seen), tuple(forms.values()), {}, ())
+                if proof(current, f) != form:
                     raise ValueError("Форма не подтверждена")
                 links[d.id] = (src, dst)
             else:

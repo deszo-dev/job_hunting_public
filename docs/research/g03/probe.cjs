@@ -17,6 +17,8 @@ async function run() {
     `)
     console.log(await rows(`SELECT current_setting('server_version') AS pg, extversion
                            FROM pg_extension WHERE extname='pg_trgm'`))
+    assert.deepEqual(await rows('SELECT count(DISTINCT name)::int AS names FROM forms'),
+      [{names:6}])
     const collisions = await rows(`
       SELECT a.name AS x, b.name AS y, similarity(a.name,b.name) AS score
       FROM forms a CROSS JOIN forms b

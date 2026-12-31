@@ -77,3 +77,16 @@ class Catalog(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 self.view(self.log + (bad,))
+
+    def test_ambiguous_bind_cannot_bypass_review(self):
+        self.facts["x"] = Fact("C", also="C++")
+        bad = self.log + (c.entry(self.log, "bind", "x", "d1", "Контроль"),)
+        with self.assertRaises(ValueError):
+            self.view(bad)
+
+    def test_confirmation_ignores_score(self):
+        view = self.view(self.log)
+        self.assertIsNone(c.accept(view, Fact("C+"), [("a", 1, "trgm")]))
+        f = Fact("C+", also="C++")
+        self.assertEqual(c.accept(view, f, [("b", 0.01, "trgm")]), "b")
+        self.assertIsNone(c.accept(view, f, [("a", 1, "trgm")]))

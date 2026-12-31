@@ -94,6 +94,7 @@ def valid(row, snapshot):
         and type(row.rev) is int
         and row.rev > 0
         and row.kind in ("vacancy", "project")
+        and isinstance(row.facts, tuple)
         and row.facts
         and isinstance(row.roots, tuple)
     ):
@@ -108,7 +109,8 @@ def valid(row, snapshot):
         return False
     for i, f in enumerate(row.facts):
         if not (
-            f.confirmed is True
+            isinstance(f, Fact)
+            and f.confirmed is True
             and text(f.term)
             and text(f.scope)
             and (f.also == "" or text(f.also))
