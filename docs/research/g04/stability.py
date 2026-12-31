@@ -1,10 +1,13 @@
 """Устойчивость покрытия. Только фиксированные синтетические входы."""
 
+import argparse
+import json
 from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import combinations
-
+from pathlib import Path
 from random import Random
+from statistics import median
 
 from bridge import check_panel
 from cover import exact, fit, greedy
@@ -238,3 +241,94 @@ def run():
         results.extend(series("g03", kind, accepted, rejected))
         results.extend(series("large", kind, large_inputs(kind), {}))
     return dict(bridge=bridge, control=control(), series=results)
+
+
+def markdown(report):
+    lines = [
+        "# G-04. Устойчивость покрытия на синтетике",
+        "",
+        "[Методика и выводы](README.md) · [Исходный эксперимент](results.md)",
+        "",
+        "В каждой тройке указаны наблюдаемые наборы, затем с попарными пересечениями,",
+        "затем с замыканием. В малых панелях минимум доказан для каждой колонки",
+        "отдельно. В large приведены только размеры найденных решений.",
+        "Пороги F1 от 0,6 до 1 соответствуют Jaccard 3/7, 2/3, 9/11 и 1.",
+        "",
+    ]
+    for kind, title in (("vacancy", "Вакансии"), ("project", "Проектные заказы")):
+        panels = [s for s in report["series"] if s["kind"] == kind]
+        lines.extend(
+            [
+                f"## {title}",
+                "",
+                "### Число профилей для полного охвата допустимых предложений",
+                "",
+                "| Панель | Вход | Допуск | Кандидаты | Метод | 0,6 | 0,8 | 0,9 | 1 |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for s in panels:
+            n = len(s["data"])
+            sizes = " / ".join(str(len(p)) for p in s["profiles"].values())
+            for method in ("exact", "greedy", "prune"):
+                rows = [
+                    r
+                    for r in s["rows"]
+                    if r["percent"] == 100 and r["method"] == method
+                ]
+                if rows:
+                    cells = [
+                        " / ".join(str(r["count"]) for r in rows if r["f1"] == t)
+                        for t in sorted({r["f1"] for r in rows})
+                    ]
+                    lines.append(
+                        f"| {s['panel']} | {s['variant']} | {n}/{n + len(s['excluded'])} | {sizes} | {method} | "
+                        + " | ".join(cells)
+                        + " |"
+                    )
+        lines.extend(
+            [
+                "",
+                "### Наблюдения с попарными пересечениями при F1 ≥ 0,8",
+                "",
+                "L — нижняя оценка, K — число профилей. Лишние и пропуски суммируются",
+                "по всем допущенным. Совпадение F1 дано как минимум, среднее и медиана.",
+                "Пары — пересечение и объединение пар в общих группах относительно base,",
+                "потери и прирост охвата также считаются только на общих предложениях.",
+                "",
+                "| Панель | Вход | Метод | Цель | L | K | Охват | Лишние | Пропуски | F1 | Пары | Потери / прирост |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for s in panels:
+            for r in s["rows"]:
+                if r["space"] != "pairs" or r["f1"] != Fraction(4, 5):
+                    continue
+                pairs = delta = "—"
+                if change := r.get("change"):
+                    x, y = change["pairs"]
+                    pairs = f"{x}/{y}" if y else "нет пар"
+                    delta = f"{change['lost']} / {change['gained']}"
+                mid = median(m["fit"] for m in r["matches"].values())
+                lines.append(
+                    f"| {s['panel']} | {s['variant']} | {r['method']} | {r['target']} | {r['lower']} | {r['count']} "
+                    f"| {r['covered']}/{len(s['data'])} | {r['extra']} | {r['missing']} "
+                    f"| {float(r['worst']):.3f} / {float(r['mean']):.3f} / {float(mid):.3f} | {pairs} | {delta} |"
+                )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    out = parser.parse_args().output
+    report = run()
+    out.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(report, sort_keys=True, ensure_ascii=False, default=str)
+    (out / "stability.json").write_text(data + "\n", encoding="utf8", newline="\n")
+    (out / "stability.md").write_text(markdown(report), encoding="utf8", newline="\n")
+
+
+if __name__ == "__main__":
+    main()

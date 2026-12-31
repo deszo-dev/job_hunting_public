@@ -37,7 +37,11 @@ def snapshot(rows, evidence, events, manifest):
     projection = []
     excluded = {}
     levels = {level: {"vacancy": {}, "project": {}} for level in ("base", "detail")}
-    for row in panel.QUERIES:
+    by_name = {row.name: row for row in rows}
+    for query in panel.QUERIES:
+        if query.name not in by_name:
+            raise ValueError("Неполная панель")
+        row = by_name[query.name]
         links = [view.bindings.get(pilot.ref(row, i)) for i in range(len(row.facts))]
         offer = adapter.export(row, links)
         projection.append(asdict(offer))

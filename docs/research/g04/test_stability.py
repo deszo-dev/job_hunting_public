@@ -1,8 +1,15 @@
+import json
+import os
+import subprocess
+import sys
 import unittest
+from collections import Counter
 from fractions import Fraction
 from itertools import combinations
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from stability import pools, solve, compare, prune, control, score_matrix, masks_for
+from stability import compare, control, masks_for, pools, prune, score_matrix, solve
 
 
 class Stability(unittest.TestCase):
@@ -156,3 +163,52 @@ class Stability(unittest.TestCase):
                 and s["variant"] == "base"
             ),
         )
+
+    def test_cli_reports_are_reproducible_and_traceable(self):
+        here = Path(__file__).resolve().parent
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            outputs = []
+            for seed in ("15", "29"):
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-B",
+                        "-X",
+                        "utf8",
+                        str(here / "stability.py"),
+                        str(folder / seed),
+                    ],
+                    env=dict(os.environ, PYTHONHASHSEED=seed),
+                    check=True,
+                )
+                path = folder / seed / "stability.json"
+                self.assertTrue(path.is_file())
+                outputs.append(
+                    (path.read_bytes(), path.with_suffix(".md").read_bytes())
+                )
+            self.assertEqual(*outputs)
+            self.assertEqual(outputs[0][1], (here / "stability.md").read_bytes())
+            report = json.loads(outputs[0][0])
+            self.assertEqual(sum(len(s["rows"]) for s in report["series"]), 960)
+            for s in report["series"]:
+                data = s["data"]
+                for row in s["rows"]:
+                    profiles = s["profiles"][row["space"]]
+                    self.assertEqual(len(row["selected"]), row["count"])
+                    self.assertEqual(
+                        row["target"], (row["percent"] * len(data) + 99) // 100
+                    )
+                    extras = missing = 0
+                    hist = Counter()
+                    for name, m in row["matches"].items():
+                        p = set(profiles[m["best"]])
+                        o = set(data[name])
+                        self.assertIn(m["best"], row["selected"])
+                        extras += len(p - o)
+                        missing += len(o - p)
+                        hist[str(Fraction(2 * len(p & o), len(p) + len(o)))] += 1
+                    self.assertEqual(
+                        (extras, missing, hist),
+                        (row["extra"], row["missing"], row["histogram"]),
+                    )

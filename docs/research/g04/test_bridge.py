@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import replace
 
-from bridge import adapter, panel, pilot, snapshot, check_panel
+from bridge import adapter, catalog, check_panel, panel, pilot, snapshot
 
 
 class Bridge(unittest.TestCase):
@@ -53,3 +53,28 @@ class Bridge(unittest.TestCase):
             changed = replace(evidence[name], start=evidence[name].start + 1)
             with self.assertRaises(ValueError):
                 snapshot(rows, dict(evidence, **{name: changed}), events, manifest)
+
+    def test_replay_never_uses_old_roots_for_another_snapshot(self):
+        data = pilot.run()
+        rows = (
+            *panel.HISTORY,
+            panel.ALIAS,
+            *panel.QUERIES,
+            panel.offer("mistake", "JavaFX"),
+        )
+        changed = tuple(
+            replace(row, roots=(("not", 0), 1)) if row.name == "base" else row
+            for row in rows
+        )
+        evidence = adapter.freeze(changed)
+        journal = data["log"] + data["runs"]["A1/3"]["decisions"]
+        events = tuple(catalog.Decision(**item) for item in journal)
+        manifest = dict(
+            data["manifest"],
+            input=evidence["base"].digest,
+            version=len(events),
+            log=pilot.digest(journal),
+        )
+        state = snapshot(changed, evidence, events, manifest)
+        self.assertEqual(state["excluded"].get("base"), ["not"])
+        self.assertNotIn("base", state["detail"]["vacancy"])
