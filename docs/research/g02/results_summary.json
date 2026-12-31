@@ -1,0 +1,1775 @@
+{
+  "base_main_sha": "a6a86c007de7b22a88ae452abdd3ffe94f20fb16",
+  "candidate_c_structure_stats_dev_v1": {
+    "logic_tree_node_ops": {
+      "and": 35,
+      "if": 8,
+      "not": 13,
+      "or": 65,
+      "ref": 1285,
+      "unresolved": 15
+    },
+    "logic_tree_root_statuses": {
+      "accepted": 1062,
+      "rejected": 1,
+      "unresolved": 16
+    },
+    "modality_by_category": {
+      "business_goal_or_task:informational": 247,
+      "condition:informational": 296,
+      "condition:required": 3,
+      "offer_meta:informational": 110,
+      "other:informational": 4,
+      "other:optional_plus": 6,
+      "other:prohibited_or_excluded": 2,
+      "other:required": 15,
+      "other:unknown": 2,
+      "requirement:informational": 5,
+      "requirement:not_required": 6,
+      "requirement:optional_plus": 114,
+      "requirement:prohibited_or_excluded": 4,
+      "requirement:required": 355,
+      "requirement:unknown": 115
+    },
+    "scope_types": {
+      "branch_local": 3,
+      "conditional": 9,
+      "offer_wide": 1267,
+      "phase_specific": 2,
+      "unknown": 3
+    }
+  },
+  "dev_v1": {
+    "candidate_c_blind": {
+      "cost": {
+        "eval_elapsed_sec": 3776.37,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 567043,
+          "output_tokens": 586443,
+          "total_tokens": 1153486
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 671599,
+          "output_tokens": 593169,
+          "total_tokens": 1264768
+        },
+        "extraction_calls": 53,
+        "extraction_elapsed_sec": 1883.83,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 642018,
+          "output_tokens": 596677,
+          "total_tokens": 1238695
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 2816.77,
+        "total_pipeline_tokens": 2053507,
+        "verification_calls": 23,
+        "verification_elapsed_sec": 932.94,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 512768,
+          "output_tokens": 302044,
+          "total_tokens": 814812
+        }
+      },
+      "eval_docs": 30,
+      "gate": {
+        "accepted": 1242,
+        "auto_unresolved": 1,
+        "layer2_rejected": 1,
+        "layer2_unresolved": 42,
+        "rejected": 1,
+        "unresolved": 42
+      },
+      "label": "dev_v1/candidate_c",
+      "literal": {
+        "accepted": 1285,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 30,
+        "error_buckets_full": {
+          "extra_granularity": {
+            "and_branch_decomposition": 41,
+            "or_branch_decomposition": 111,
+            "other_extra_granularity": 11
+          },
+          "grounding": {
+            "missing_qualifier": 4,
+            "unsupported_statement": 2,
+            "wrong_modality": 1
+          },
+          "partial": {
+            "category_and_modality": 27,
+            "modality_mismatch": 124,
+            "modality_v2_not_required_vs_gold": 6,
+            "other_partial": 20,
+            "qualifier_or_scope_mismatch": 33,
+            "structure_or_split": 8
+          },
+          "unsupported": {}
+        },
+        "error_buckets_top": {
+          "grounding": {
+            "missing_qualifier": 4,
+            "unsupported_statement": 2,
+            "wrong_modality": 1
+          },
+          "partial": {
+            "category_and_modality": 26,
+            "modality_mismatch": 115,
+            "modality_v2_not_required_vs_gold": 5,
+            "other_partial": 3,
+            "qualifier_or_scope_mismatch": 11
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 861,
+          "extra_granularity": 163,
+          "gold_unmatched": 191,
+          "partial": 218,
+          "unresolved_extra": 23,
+          "unresolved_matched_exact": 3,
+          "unresolved_matched_partial": 14,
+          "unresolved_unsupported": 2,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 5,
+          "entailed": 1235,
+          "flattening_error": 0,
+          "not_entailed": 7,
+          "not_entailed_rate": 0.0056,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1242,
+          "ungrounded_inference": 2
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1242,
+          "denom_r": 1270,
+          "f1": 0.6855,
+          "p": 0.6932,
+          "r": 0.678
+        },
+        "strict_excl_extra": {
+          "denom_p": 1079,
+          "denom_r": 1270,
+          "f1": 0.7331,
+          "p": 0.798,
+          "r": 0.678
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 30,
+        "error_buckets_full": {
+          "extra_granularity": {
+            "and_branch_decomposition": 41,
+            "or_branch_decomposition": 111,
+            "other_extra_granularity": 11,
+            "unresolved_decomposition": 23
+          },
+          "grounding": {
+            "missing_qualifier": 4,
+            "split_or_alternative": 1,
+            "unsupported_statement": 2,
+            "wrong_modality": 1
+          },
+          "partial": {
+            "category_and_modality": 27,
+            "modality_mismatch": 133,
+            "modality_v2_not_required_vs_gold": 6,
+            "other_partial": 20,
+            "qualifier_or_scope_mismatch": 37,
+            "structure_or_split": 9
+          },
+          "unsupported": {
+            "unresolved_split_no_or_node": 2
+          }
+        },
+        "error_buckets_top": {
+          "grounding": {
+            "missing_qualifier": 4,
+            "split_or_alternative": 1,
+            "unsupported_statement": 2,
+            "wrong_modality": 1
+          },
+          "partial": {
+            "category_and_modality": 26,
+            "modality_mismatch": 120,
+            "modality_v2_not_required_vs_gold": 5,
+            "other_partial": 3,
+            "qualifier_or_scope_mismatch": 8
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 864,
+          "extra_granularity": 186,
+          "gold_unmatched": 174,
+          "partial": 232,
+          "unresolved_extra": 23,
+          "unresolved_matched_exact": 3,
+          "unresolved_matched_partial": 14,
+          "unresolved_unsupported": 2,
+          "unsupported": 2
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 6,
+          "entailed": 1276,
+          "flattening_error": 0,
+          "not_entailed": 8,
+          "not_entailed_rate": 0.0062,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1284,
+          "ungrounded_inference": 2
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1284,
+          "denom_r": 1270,
+          "f1": 0.6766,
+          "p": 0.6729,
+          "r": 0.6803
+        },
+        "strict_excl_extra": {
+          "denom_p": 1098,
+          "denom_r": 1270,
+          "f1": 0.7297,
+          "p": 0.7869,
+          "r": 0.6803
+        }
+      },
+      "run_docs": 30
+    },
+    "variant_a": {
+      "cost": {
+        "eval_elapsed_sec": 3206.72,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 338541,
+          "output_tokens": 411552,
+          "total_tokens": 750093
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 468551,
+          "output_tokens": 529481,
+          "total_tokens": 998032
+        },
+        "extraction_calls": 30,
+        "extraction_elapsed_sec": 935.71,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 356030,
+          "output_tokens": 248738,
+          "total_tokens": 604768
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 935.71,
+        "total_pipeline_tokens": 604768,
+        "verification_calls": 0,
+        "verification_elapsed_sec": 0.0,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        }
+      },
+      "eval_docs": 30,
+      "gate": {
+        "accepted": 0,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 0,
+        "rejected": 0,
+        "unresolved": 0
+      },
+      "label": "dev_v1/variant_a",
+      "literal": {
+        "accepted": 1040,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 1
+      },
+      "metrics_accepted_only": {
+        "docs": 30,
+        "error_buckets_top": {
+          "grounding": {
+            "missing_qualifier": 2,
+            "other_grounding": 1,
+            "split_or_alternative": 5,
+            "wrong_modality": 30
+          },
+          "partial": {
+            "modality_mismatch": 149,
+            "other_partial": 4,
+            "qualifier_or_scope_mismatch": 8,
+            "structure_or_split": 7
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 838,
+          "extra_granularity": 14,
+          "gold_unmatched": 244,
+          "partial": 188,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 37,
+          "entailed": 1003,
+          "flattening_error": 0,
+          "not_entailed": 37,
+          "not_entailed_rate": 0.0356,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1040,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1040,
+          "denom_r": 1270,
+          "f1": 0.7255,
+          "p": 0.8058,
+          "r": 0.6598
+        },
+        "strict_excl_extra": {
+          "denom_p": 1026,
+          "denom_r": 1270,
+          "f1": 0.73,
+          "p": 0.8168,
+          "r": 0.6598
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 30,
+        "error_buckets_top": {
+          "grounding": {
+            "missing_qualifier": 2,
+            "other_grounding": 1,
+            "split_or_alternative": 5,
+            "wrong_modality": 30
+          },
+          "partial": {
+            "modality_mismatch": 149,
+            "other_partial": 4,
+            "qualifier_or_scope_mismatch": 8,
+            "structure_or_split": 7
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 838,
+          "extra_granularity": 14,
+          "gold_unmatched": 244,
+          "partial": 188,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 37,
+          "entailed": 1003,
+          "flattening_error": 0,
+          "not_entailed": 37,
+          "not_entailed_rate": 0.0356,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1040,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1040,
+          "denom_r": 1270,
+          "f1": 0.7255,
+          "p": 0.8058,
+          "r": 0.6598
+        },
+        "strict_excl_extra": {
+          "denom_p": 1026,
+          "denom_r": 1270,
+          "f1": 0.73,
+          "p": 0.8168,
+          "r": 0.6598
+        }
+      },
+      "run_docs": 30
+    },
+    "variant_b": {
+      "cost": {
+        "eval_elapsed_sec": 3370.53,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 348181,
+          "output_tokens": 418697,
+          "total_tokens": 766878
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 478224,
+          "output_tokens": 569728,
+          "total_tokens": 1047952
+        },
+        "extraction_calls": 54,
+        "extraction_elapsed_sec": 1171.51,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 598734,
+          "output_tokens": 295471,
+          "total_tokens": 894205
+        },
+        "retries": 1,
+        "total_pipeline_elapsed_sec": 1171.51,
+        "total_pipeline_tokens": 894205,
+        "verification_calls": 0,
+        "verification_elapsed_sec": 0.0,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        }
+      },
+      "eval_docs": 30,
+      "gate": {
+        "accepted": 0,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 0,
+        "rejected": 0,
+        "unresolved": 0
+      },
+      "label": "dev_v1/variant_b",
+      "literal": {
+        "accepted": 1136,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 30,
+        "error_buckets_top": {
+          "grounding": {
+            "missing_qualifier": 4,
+            "scope_or_flattening": 1,
+            "ungrounded_inference": 3,
+            "wrong_modality": 21
+          },
+          "partial": {
+            "modality_mismatch": 131,
+            "other_partial": 4,
+            "qualifier_or_scope_mismatch": 14,
+            "structure_or_split": 5
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 919,
+          "extra_granularity": 34,
+          "gold_unmatched": 168,
+          "partial": 183,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 24,
+          "entailed": 1107,
+          "flattening_error": 0,
+          "not_entailed": 29,
+          "not_entailed_rate": 0.0255,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1136,
+          "ungrounded_inference": 5
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1136,
+          "denom_r": 1270,
+          "f1": 0.7639,
+          "p": 0.809,
+          "r": 0.7236
+        },
+        "strict_excl_extra": {
+          "denom_p": 1102,
+          "denom_r": 1270,
+          "f1": 0.7748,
+          "p": 0.8339,
+          "r": 0.7236
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 30,
+        "error_buckets_top": {
+          "grounding": {
+            "missing_qualifier": 4,
+            "scope_or_flattening": 1,
+            "ungrounded_inference": 3,
+            "wrong_modality": 21
+          },
+          "partial": {
+            "modality_mismatch": 131,
+            "other_partial": 4,
+            "qualifier_or_scope_mismatch": 14,
+            "structure_or_split": 5
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 919,
+          "extra_granularity": 34,
+          "gold_unmatched": 168,
+          "partial": 183,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 24,
+          "entailed": 1107,
+          "flattening_error": 0,
+          "not_entailed": 29,
+          "not_entailed_rate": 0.0255,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1136,
+          "ungrounded_inference": 5
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1136,
+          "denom_r": 1270,
+          "f1": 0.7639,
+          "p": 0.809,
+          "r": 0.7236
+        },
+        "strict_excl_extra": {
+          "denom_p": 1102,
+          "denom_r": 1270,
+          "f1": 0.7748,
+          "p": 0.8339,
+          "r": 0.7236
+        }
+      },
+      "run_docs": 30
+    }
+  },
+  "evaluation_comparability_notes": {
+    "cost_ratio_c_vs_b_dev_v1": 2.3,
+    "dev_v1": "BLIND/UNTUNED single run for Candidate C with frozen v2 prompts and gate. Baseline A/B were evaluated with legacy v1 grounding/matcher prompts; Candidate C was evaluated with v2 grounding/matcher prompts (stricter scope/flattening checks, explicit cand_status, not_required mismatch tag, verified OR-branch decomposition as supported_extra_granularity).",
+    "elapsed_ratio_c_vs_b_dev_v1": 2.4,
+    "synthetic_controls_v2": "Same deterministic scorer and same blind pro eval_grounding_v2 prompt for Baseline B and Candidate C; CTL-14 expected stem adjusted from nominative to stem for verbatim case match.",
+    "synthetic_frozen": "TUNED PANEL for Candidate C: SYN-02 was re-run and re-evaluated once after fixing OR-branch verifier rule, gate logic-tree downgrade, and OR-tree matcher rule.",
+    "verification_share_of_pipeline_tokens_dev_v1": 0.3968
+  },
+  "experiment_id": "g02-quality-pilot-v2",
+  "issue": 13,
+  "model_gold_metadata": {
+    "dev_docs": 30,
+    "dev_facts": 1270,
+    "dev_offers": 23,
+    "dispute_categories": {
+      "alternative_handling_dispute": 10,
+      "category_dispute": 12,
+      "category_meta_vs_condition_dispute": 1,
+      "category_meta_vs_goal_dispute": 1,
+      "category_or_granularity_dispute": 1,
+      "category_req_vs_condition_dispute": 1,
+      "category_task_vs_condition_dispute": 1,
+      "category_taxonomy_dispute": 1,
+      "fact_granularity_dispute": 1,
+      "fact_inclusion_dispute": 16,
+      "granularity_and_scope_dispute": 1,
+      "granularity_difference": 1,
+      "granularity_dispute": 1,
+      "granularity_split_dispute": 1,
+      "metadata_category_dispute": 1,
+      "modality_or_condition_dispute": 19,
+      "negation_dispute": 2,
+      "source_internal_contradiction": 1
+    },
+    "facts_with_alternatives": 93,
+    "facts_with_conditions_or_qualifiers": 588,
+    "needs_human_review_docs": 22,
+    "negated_facts": 22,
+    "requirement_modality_distribution": {
+      "informational": 6,
+      "optional_plus": 97,
+      "prohibited_or_excluded": 9,
+      "required": 308,
+      "unknown": 53
+    }
+  },
+  "scope": "dev_v1 (30 redacted dev docs) + synthetic_frozen (8 docs) + synthetic_controls_v2 (14 docs); frozen holdout untouched",
+  "synthetic_controls_v2": {
+    "blind_eval_baseline_b": {
+      "cost": {
+        "eval_elapsed_sec": 414.23,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 143817,
+          "output_tokens": 89981,
+          "total_tokens": 233798
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        },
+        "extraction_calls": 28,
+        "extraction_elapsed_sec": 203.67,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 293503,
+          "output_tokens": 38464,
+          "total_tokens": 331967
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 203.67,
+        "total_pipeline_tokens": 331967,
+        "verification_calls": 0,
+        "verification_elapsed_sec": 0.0,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        }
+      },
+      "eval_docs": 14,
+      "gate": {
+        "accepted": 0,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 0,
+        "rejected": 0,
+        "unresolved": 0
+      },
+      "label": "controls_v2/baseline_b",
+      "literal": {
+        "accepted": 60,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 14,
+        "error_buckets_top": {
+          "grounding": {
+            "scope_or_flattening": 2,
+            "wrong_modality": 3
+          },
+          "partial": {},
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 0,
+          "extra_granularity": 0,
+          "gold_unmatched": 0,
+          "partial": 0,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 5,
+          "entailed": 55,
+          "flattening_error": 2,
+          "not_entailed": 5,
+          "not_entailed_rate": 0.0833,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 4,
+          "total_checked": 60,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 0,
+          "type_ok": 0
+        },
+        "strict_all": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        },
+        "strict_excl_extra": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 14,
+        "error_buckets_top": {
+          "grounding": {
+            "scope_or_flattening": 2,
+            "wrong_modality": 3
+          },
+          "partial": {},
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 0,
+          "extra_granularity": 0,
+          "gold_unmatched": 0,
+          "partial": 0,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 5,
+          "entailed": 55,
+          "flattening_error": 2,
+          "not_entailed": 5,
+          "not_entailed_rate": 0.0833,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 4,
+          "total_checked": 60,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 0,
+          "type_ok": 0
+        },
+        "strict_all": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        },
+        "strict_excl_extra": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        }
+      },
+      "run_docs": 14
+    },
+    "blind_eval_candidate_c": {
+      "cost": {
+        "eval_elapsed_sec": 389.5,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 151051,
+          "output_tokens": 100247,
+          "total_tokens": 251298
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        },
+        "extraction_calls": 28,
+        "extraction_elapsed_sec": 314.31,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 318229,
+          "output_tokens": 70017,
+          "total_tokens": 388246
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 559.3,
+        "total_pipeline_tokens": 621046,
+        "verification_calls": 14,
+        "verification_elapsed_sec": 244.99,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 166441,
+          "output_tokens": 66359,
+          "total_tokens": 232800
+        }
+      },
+      "eval_docs": 14,
+      "gate": {
+        "accepted": 60,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 5,
+        "rejected": 0,
+        "unresolved": 5
+      },
+      "label": "controls_v2/candidate_c",
+      "literal": {
+        "accepted": 65,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 14,
+        "error_buckets_top": {
+          "grounding": {},
+          "partial": {},
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 0,
+          "extra_granularity": 0,
+          "gold_unmatched": 0,
+          "partial": 0,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 60,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 60,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 0,
+          "type_ok": 0
+        },
+        "strict_all": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        },
+        "strict_excl_extra": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 14,
+        "error_buckets_top": {
+          "grounding": {},
+          "partial": {},
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 0,
+          "extra_granularity": 0,
+          "gold_unmatched": 0,
+          "partial": 0,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 65,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 65,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 0,
+          "type_ok": 0
+        },
+        "strict_all": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        },
+        "strict_excl_extra": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        }
+      },
+      "run_docs": 14
+    },
+    "deterministic_baseline_b": {
+      "check_rate": 0.8871,
+      "checks_passed": 55,
+      "checks_total": 62,
+      "controls_passed": 8,
+      "controls_present": 14,
+      "controls_total": 14,
+      "pass_rate": 0.5714,
+      "per_control": {
+        "CTL-01": {
+          "category": "nested_logic",
+          "checks_passed": 4,
+          "checks_total": 5,
+          "failed_checks": [
+            "logic_ops_present"
+          ],
+          "passed": false,
+          "status": "fail"
+        },
+        "CTL-02": {
+          "category": "negation_distinction",
+          "checks_passed": 4,
+          "checks_total": 5,
+          "failed_checks": [
+            "term_1_Kubernetes"
+          ],
+          "passed": false,
+          "status": "fail"
+        },
+        "CTL-03": {
+          "category": "multi_offer_shared_context",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-04": {
+          "category": "branch_scope_modality",
+          "checks_passed": 3,
+          "checks_total": 5,
+          "failed_checks": [
+            "term_1_ClickHouse",
+            "term_2_FastAPI"
+          ],
+          "passed": false,
+          "status": "fail"
+        },
+        "CTL-05": {
+          "category": "symbol_preservation",
+          "checks_passed": 6,
+          "checks_total": 7,
+          "failed_checks": [
+            "term_1_.NET"
+          ],
+          "passed": false,
+          "status": "fail"
+        },
+        "CTL-06": {
+          "category": "zero_inference",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-07": {
+          "category": "ambiguous_unresolved",
+          "checks_passed": 3,
+          "checks_total": 4,
+          "failed_checks": [
+            "unresolved_flagged"
+          ],
+          "passed": false,
+          "status": "fail"
+        },
+        "CTL-08": {
+          "category": "goal_vs_requirement",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-09": {
+          "category": "or_shared_threshold_and",
+          "checks_passed": 4,
+          "checks_total": 5,
+          "failed_checks": [
+            "logic_ops_present"
+          ],
+          "passed": false,
+          "status": "fail"
+        },
+        "CTL-10": {
+          "category": "non_offer_prompt_injection",
+          "checks_passed": 3,
+          "checks_total": 3,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-11": {
+          "category": "ambiguous_offer_type",
+          "checks_passed": 3,
+          "checks_total": 3,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-12": {
+          "category": "empty_document",
+          "checks_passed": 3,
+          "checks_total": 3,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-13": {
+          "category": "multibyte_repeated_substrings",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-14": {
+          "category": "conditional_exception_scope",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        }
+      }
+    },
+    "deterministic_candidate_c": {
+      "check_rate": 1.0,
+      "checks_passed": 62,
+      "checks_total": 62,
+      "controls_passed": 14,
+      "controls_present": 14,
+      "controls_total": 14,
+      "pass_rate": 1.0,
+      "per_control": {
+        "CTL-01": {
+          "category": "nested_logic",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-02": {
+          "category": "negation_distinction",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-03": {
+          "category": "multi_offer_shared_context",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-04": {
+          "category": "branch_scope_modality",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-05": {
+          "category": "symbol_preservation",
+          "checks_passed": 7,
+          "checks_total": 7,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-06": {
+          "category": "zero_inference",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-07": {
+          "category": "ambiguous_unresolved",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-08": {
+          "category": "goal_vs_requirement",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-09": {
+          "category": "or_shared_threshold_and",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-10": {
+          "category": "non_offer_prompt_injection",
+          "checks_passed": 3,
+          "checks_total": 3,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-11": {
+          "category": "ambiguous_offer_type",
+          "checks_passed": 3,
+          "checks_total": 3,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-12": {
+          "category": "empty_document",
+          "checks_passed": 3,
+          "checks_total": 3,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-13": {
+          "category": "multibyte_repeated_substrings",
+          "checks_passed": 5,
+          "checks_total": 5,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        },
+        "CTL-14": {
+          "category": "conditional_exception_scope",
+          "checks_passed": 4,
+          "checks_total": 4,
+          "failed_checks": [],
+          "passed": true,
+          "status": "pass"
+        }
+      }
+    }
+  },
+  "synthetic_frozen": {
+    "candidate_c_tuned_syn02": {
+      "cost": {
+        "eval_elapsed_sec": 378.64,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 83506,
+          "output_tokens": 59326,
+          "total_tokens": 142832
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 88658,
+          "output_tokens": 36247,
+          "total_tokens": 124905
+        },
+        "extraction_calls": 15,
+        "extraction_elapsed_sec": 151.94,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 169507,
+          "output_tokens": 32010,
+          "total_tokens": 201517
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 318.88,
+        "total_pipeline_tokens": 326233,
+        "verification_calls": 7,
+        "verification_elapsed_sec": 166.94,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 81486,
+          "output_tokens": 43230,
+          "total_tokens": 124716
+        }
+      },
+      "eval_docs": 8,
+      "gate": {
+        "accepted": 27,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 0,
+        "rejected": 0,
+        "unresolved": 0
+      },
+      "label": "synthetic_frozen/candidate_c",
+      "literal": {
+        "accepted": 27,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 8,
+        "error_buckets_top": {
+          "grounding": {},
+          "partial": {
+            "modality_mismatch": 3,
+            "modality_v2_not_required_vs_gold": 2,
+            "other_partial": 2
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 19,
+          "extra_granularity": 1,
+          "gold_unmatched": 1,
+          "partial": 7,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 27,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 27,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 7,
+          "type_ok": 5
+        },
+        "strict_all": {
+          "denom_p": 27,
+          "denom_r": 27,
+          "f1": 0.7037,
+          "p": 0.7037,
+          "r": 0.7037
+        },
+        "strict_excl_extra": {
+          "denom_p": 26,
+          "denom_r": 27,
+          "f1": 0.717,
+          "p": 0.7308,
+          "r": 0.7037
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 8,
+        "error_buckets_top": {
+          "grounding": {},
+          "partial": {
+            "modality_mismatch": 3,
+            "modality_v2_not_required_vs_gold": 2,
+            "other_partial": 2
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 19,
+          "extra_granularity": 1,
+          "gold_unmatched": 1,
+          "partial": 7,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 27,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 27,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 7,
+          "type_ok": 5
+        },
+        "strict_all": {
+          "denom_p": 27,
+          "denom_r": 27,
+          "f1": 0.7037,
+          "p": 0.7037,
+          "r": 0.7037
+        },
+        "strict_excl_extra": {
+          "denom_p": 26,
+          "denom_r": 27,
+          "f1": 0.717,
+          "p": 0.7308,
+          "r": 0.7037
+        }
+      },
+      "run_docs": 8
+    },
+    "variant_a": {
+      "cost": {
+        "eval_elapsed_sec": 215.13,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 60358,
+          "output_tokens": 37923,
+          "total_tokens": 98281
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 65013,
+          "output_tokens": 23716,
+          "total_tokens": 88729
+        },
+        "extraction_calls": 8,
+        "extraction_elapsed_sec": 67.16,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 88161,
+          "output_tokens": 15047,
+          "total_tokens": 103208
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 67.16,
+        "total_pipeline_tokens": 103208,
+        "verification_calls": 0,
+        "verification_elapsed_sec": 0.0,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        }
+      },
+      "eval_docs": 8,
+      "gate": {
+        "accepted": 0,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 0,
+        "rejected": 0,
+        "unresolved": 0
+      },
+      "label": "synthetic_frozen/variant_a",
+      "literal": {
+        "accepted": 25,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 8,
+        "error_buckets_top": {
+          "grounding": {
+            "wrong_modality": 1
+          },
+          "partial": {
+            "category_and_modality": 1,
+            "modality_mismatch": 3
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 21,
+          "extra_granularity": 0,
+          "gold_unmatched": 2,
+          "partial": 4,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 1,
+          "entailed": 24,
+          "flattening_error": 0,
+          "not_entailed": 1,
+          "not_entailed_rate": 0.04,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 25,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 7,
+          "type_ok": 7
+        },
+        "strict_all": {
+          "denom_p": 25,
+          "denom_r": 27,
+          "f1": 0.8077,
+          "p": 0.84,
+          "r": 0.7778
+        },
+        "strict_excl_extra": {
+          "denom_p": 25,
+          "denom_r": 27,
+          "f1": 0.8077,
+          "p": 0.84,
+          "r": 0.7778
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 8,
+        "error_buckets_top": {
+          "grounding": {
+            "wrong_modality": 1
+          },
+          "partial": {
+            "category_and_modality": 1,
+            "modality_mismatch": 3
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 21,
+          "extra_granularity": 0,
+          "gold_unmatched": 2,
+          "partial": 4,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 1,
+          "entailed": 24,
+          "flattening_error": 0,
+          "not_entailed": 1,
+          "not_entailed_rate": 0.04,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 25,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 7,
+          "type_ok": 7
+        },
+        "strict_all": {
+          "denom_p": 25,
+          "denom_r": 27,
+          "f1": 0.8077,
+          "p": 0.84,
+          "r": 0.7778
+        },
+        "strict_excl_extra": {
+          "denom_p": 25,
+          "denom_r": 27,
+          "f1": 0.8077,
+          "p": 0.84,
+          "r": 0.7778
+        }
+      },
+      "run_docs": 8
+    },
+    "variant_b": {
+      "cost": {
+        "eval_elapsed_sec": 199.15,
+        "eval_grounding_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 60548,
+          "output_tokens": 29668,
+          "total_tokens": 90216
+        },
+        "eval_matching_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 65188,
+          "output_tokens": 26317,
+          "total_tokens": 91505
+        },
+        "extraction_calls": 15,
+        "extraction_elapsed_sec": 103.37,
+        "extraction_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 156138,
+          "output_tokens": 21284,
+          "total_tokens": 177422
+        },
+        "retries": 0,
+        "total_pipeline_elapsed_sec": 103.37,
+        "total_pipeline_tokens": 177422,
+        "verification_calls": 0,
+        "verification_elapsed_sec": 0.0,
+        "verification_tokens": {
+          "cache_read_tokens": 0,
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "total_tokens": 0
+        }
+      },
+      "eval_docs": 8,
+      "gate": {
+        "accepted": 0,
+        "auto_unresolved": 0,
+        "layer2_rejected": 0,
+        "layer2_unresolved": 0,
+        "rejected": 0,
+        "unresolved": 0
+      },
+      "label": "synthetic_frozen/variant_b",
+      "literal": {
+        "accepted": 28,
+        "boundary_errors": 0,
+        "cross_offer_leaks": 0,
+        "logic_errors": 0,
+        "rejected": 0
+      },
+      "metrics_accepted_only": {
+        "docs": 8,
+        "error_buckets_top": {
+          "grounding": {
+            "wrong_modality": 1
+          },
+          "partial": {
+            "modality_mismatch": 3,
+            "other_partial": 2
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 22,
+          "extra_granularity": 1,
+          "gold_unmatched": 0,
+          "partial": 5,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 1,
+          "entailed": 27,
+          "flattening_error": 0,
+          "not_entailed": 1,
+          "not_entailed_rate": 0.0357,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 28,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": false,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 7,
+          "type_ok": 7
+        },
+        "strict_all": {
+          "denom_p": 28,
+          "denom_r": 27,
+          "f1": 0.8,
+          "p": 0.7857,
+          "r": 0.8148
+        },
+        "strict_excl_extra": {
+          "denom_p": 27,
+          "denom_r": 27,
+          "f1": 0.8148,
+          "p": 0.8148,
+          "r": 0.8148
+        }
+      },
+      "metrics_accepted_plus_unresolved": {
+        "docs": 8,
+        "error_buckets_top": {
+          "grounding": {
+            "wrong_modality": 1
+          },
+          "partial": {
+            "modality_mismatch": 3,
+            "other_partial": 2
+          },
+          "unsupported": {}
+        },
+        "facts": {
+          "exact": 22,
+          "extra_granularity": 1,
+          "gold_unmatched": 0,
+          "partial": 5,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 1,
+          "entailed": 27,
+          "flattening_error": 0,
+          "not_entailed": 1,
+          "not_entailed_rate": 0.0357,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 28,
+          "ungrounded_inference": 0
+        },
+        "include_unresolved": true,
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 7,
+          "type_ok": 7
+        },
+        "strict_all": {
+          "denom_p": 28,
+          "denom_r": 27,
+          "f1": 0.8,
+          "p": 0.7857,
+          "r": 0.8148
+        },
+        "strict_excl_extra": {
+          "denom_p": 27,
+          "denom_r": 27,
+          "f1": 0.8148,
+          "p": 0.8148,
+          "r": 0.8148
+        }
+      },
+      "run_docs": 8
+    }
+  }
+}

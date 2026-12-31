@@ -1,0 +1,527 @@
+{
+  "gate_version": "g02-gate-v2.1",
+  "historical_commit": "e34371b1726e93545b7715e2fe360df0ce73a778",
+  "historical_results_file": "results_summary.json",
+  "holdout_used": false,
+  "limitation": "Deterministic zero-LLM replay over archived Candidate C v2.0 outputs. Metrics in status_remapped_metrics_* remap archived v2.0 LLM evals onto v2.1 gate statuses without running fresh LLM evaluation.",
+  "llm_calls": 0,
+  "schema_version": "g02-v2.0",
+  "splits": {
+    "dev_v1": {
+      "changed_doc_count": 2,
+      "docs": 30,
+      "fact_transitions": {
+        "accepted_to_rejected": 0,
+        "accepted_to_unresolved": 8,
+        "unresolved_to_rejected": 0
+      },
+      "handoff_schema_errors": 0,
+      "offer_block_reasons": {},
+      "offers_blocked_by_v2_1": 0,
+      "status_remapped_metrics_accepted_only": {
+        "facts": {
+          "exact": 855,
+          "extra_granularity": 162,
+          "gold_unmatched": 198,
+          "partial": 217,
+          "unresolved_extra": 24,
+          "unresolved_matched_exact": 9,
+          "unresolved_matched_partial": 15,
+          "unresolved_unsupported": 2,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 5,
+          "entailed": 1227,
+          "flattening_error": 0,
+          "not_entailed": 7,
+          "not_entailed_rate": 0.0057,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1234,
+          "ungrounded_inference": 2
+        },
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1234,
+          "denom_r": 1270,
+          "f1": 0.6829,
+          "p": 0.6929,
+          "r": 0.6732
+        },
+        "strict_excl_extra": {
+          "denom_p": 1072,
+          "denom_r": 1270,
+          "f1": 0.7301,
+          "p": 0.7976,
+          "r": 0.6732
+        }
+      },
+      "status_remapped_metrics_accepted_plus_unresolved": {
+        "facts": {
+          "exact": 864,
+          "extra_granularity": 186,
+          "gold_unmatched": 174,
+          "partial": 232,
+          "unresolved_extra": 24,
+          "unresolved_matched_exact": 9,
+          "unresolved_matched_partial": 15,
+          "unresolved_unsupported": 2,
+          "unsupported": 2
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 6,
+          "entailed": 1276,
+          "flattening_error": 0,
+          "not_entailed": 8,
+          "not_entailed_rate": 0.0062,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 1284,
+          "ungrounded_inference": 2
+        },
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 23,
+          "type_ok": 23
+        },
+        "strict_all": {
+          "denom_p": 1284,
+          "denom_r": 1270,
+          "f1": 0.6766,
+          "p": 0.6729,
+          "r": 0.6803
+        },
+        "strict_excl_extra": {
+          "denom_p": 1098,
+          "denom_r": 1270,
+          "f1": 0.7297,
+          "p": 0.7869,
+          "r": 0.6803
+        }
+      },
+      "v2_0_gate_stats": {
+        "accepted_fact_count": 1242,
+        "auto_unresolved_count": 1,
+        "false_offer_flagged_count": 0,
+        "layer2_rejected_count": 1,
+        "layer2_unresolved_count": 42,
+        "rejected_fact_count": 1,
+        "unresolved_fact_count": 42
+      },
+      "v2_1_gate_stats": {
+        "accepted_fact_count": 1234,
+        "auto_unresolved_count": 1,
+        "false_offer_flagged_count": 0,
+        "layer2_rejected_count": 1,
+        "layer2_unresolved_count": 50,
+        "rejected_fact_count": 1,
+        "unresolved_fact_count": 50
+      },
+      "v2_1_handoff_totals": {
+        "dropped_rejected": 1,
+        "facts": 1284,
+        "logic_trees": 1078,
+        "offers": 23,
+        "unresolved": 50
+      }
+    },
+    "synthetic_controls_v2": {
+      "changed_doc_count": 0,
+      "changed_doc_ids": [],
+      "deterministic_controls_score": {
+        "check_rate": 1.0,
+        "checks_passed": 62,
+        "checks_total": 62,
+        "controls_passed": 14,
+        "controls_present": 14,
+        "controls_total": 14,
+        "pass_rate": 1.0,
+        "per_control": {
+          "CTL-01": {
+            "category": "nested_logic",
+            "checks_passed": 5,
+            "checks_total": 5,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-02": {
+            "category": "negation_distinction",
+            "checks_passed": 5,
+            "checks_total": 5,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-03": {
+            "category": "multi_offer_shared_context",
+            "checks_passed": 5,
+            "checks_total": 5,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-04": {
+            "category": "branch_scope_modality",
+            "checks_passed": 5,
+            "checks_total": 5,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-05": {
+            "category": "symbol_preservation",
+            "checks_passed": 7,
+            "checks_total": 7,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-06": {
+            "category": "zero_inference",
+            "checks_passed": 4,
+            "checks_total": 4,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-07": {
+            "category": "ambiguous_unresolved",
+            "checks_passed": 4,
+            "checks_total": 4,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-08": {
+            "category": "goal_vs_requirement",
+            "checks_passed": 4,
+            "checks_total": 4,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-09": {
+            "category": "or_shared_threshold_and",
+            "checks_passed": 5,
+            "checks_total": 5,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-10": {
+            "category": "non_offer_prompt_injection",
+            "checks_passed": 3,
+            "checks_total": 3,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-11": {
+            "category": "ambiguous_offer_type",
+            "checks_passed": 3,
+            "checks_total": 3,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-12": {
+            "category": "empty_document",
+            "checks_passed": 3,
+            "checks_total": 3,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-13": {
+            "category": "multibyte_repeated_substrings",
+            "checks_passed": 5,
+            "checks_total": 5,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          },
+          "CTL-14": {
+            "category": "conditional_exception_scope",
+            "checks_passed": 4,
+            "checks_total": 4,
+            "failed_checks": [],
+            "passed": true,
+            "status": "pass"
+          }
+        }
+      },
+      "docs": 14,
+      "fact_transitions": {
+        "accepted_to_rejected": 0,
+        "accepted_to_unresolved": 0,
+        "unresolved_to_rejected": 0
+      },
+      "handoff_schema_errors": 0,
+      "offer_block_reasons": {},
+      "offers_blocked_by_v2_1": 0,
+      "status_remapped_metrics_accepted_only": {
+        "facts": {
+          "exact": 0,
+          "extra_granularity": 0,
+          "gold_unmatched": 0,
+          "partial": 0,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 60,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 60,
+          "ungrounded_inference": 0
+        },
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 0,
+          "type_ok": 0
+        },
+        "strict_all": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        },
+        "strict_excl_extra": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        }
+      },
+      "status_remapped_metrics_accepted_plus_unresolved": {
+        "facts": {
+          "exact": 0,
+          "extra_granularity": 0,
+          "gold_unmatched": 0,
+          "partial": 0,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 65,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 65,
+          "ungrounded_inference": 0
+        },
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 0,
+          "matched": 0,
+          "type_ok": 0
+        },
+        "strict_all": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        },
+        "strict_excl_extra": {
+          "denom_p": 0,
+          "denom_r": 0,
+          "f1": 0.0,
+          "p": 0.0,
+          "r": 0.0
+        }
+      },
+      "v2_0_gate_stats": {
+        "accepted_fact_count": 60,
+        "auto_unresolved_count": 0,
+        "false_offer_flagged_count": 0,
+        "layer2_rejected_count": 0,
+        "layer2_unresolved_count": 5,
+        "rejected_fact_count": 0,
+        "unresolved_fact_count": 5
+      },
+      "v2_1_gate_stats": {
+        "accepted_fact_count": 60,
+        "auto_unresolved_count": 0,
+        "false_offer_flagged_count": 0,
+        "layer2_rejected_count": 0,
+        "layer2_unresolved_count": 5,
+        "rejected_fact_count": 0,
+        "unresolved_fact_count": 5
+      },
+      "v2_1_handoff_totals": {
+        "dropped_rejected": 0,
+        "facts": 65,
+        "logic_trees": 49,
+        "offers": 14,
+        "unresolved": 5
+      }
+    },
+    "synthetic_frozen": {
+      "changed_doc_count": 1,
+      "changed_doc_ids": [
+        "SYN-03"
+      ],
+      "docs": 8,
+      "fact_transitions": {
+        "accepted_to_rejected": 6,
+        "accepted_to_unresolved": 0,
+        "unresolved_to_rejected": 0
+      },
+      "handoff_schema_errors": 0,
+      "offer_block_reasons": {
+        "offer_type_invalid": 2
+      },
+      "offers_blocked_by_v2_1": 2,
+      "status_remapped_metrics_accepted_only": {
+        "facts": {
+          "exact": 14,
+          "extra_granularity": 1,
+          "gold_unmatched": 7,
+          "partial": 6,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 21,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 21,
+          "ungrounded_inference": 0
+        },
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 2,
+          "matched": 5,
+          "type_ok": 5
+        },
+        "strict_all": {
+          "denom_p": 21,
+          "denom_r": 27,
+          "f1": 0.5833,
+          "p": 0.6667,
+          "r": 0.5185
+        },
+        "strict_excl_extra": {
+          "denom_p": 20,
+          "denom_r": 27,
+          "f1": 0.5957,
+          "p": 0.7,
+          "r": 0.5185
+        }
+      },
+      "status_remapped_metrics_accepted_plus_unresolved": {
+        "facts": {
+          "exact": 14,
+          "extra_granularity": 1,
+          "gold_unmatched": 7,
+          "partial": 6,
+          "unresolved_extra": 0,
+          "unresolved_matched_exact": 0,
+          "unresolved_matched_partial": 0,
+          "unresolved_unsupported": 0,
+          "unsupported": 0
+        },
+        "grounding": {
+          "category_goal_vs_req_error": 0,
+          "condition_or_alternative_error": 0,
+          "entailed": 21,
+          "flattening_error": 0,
+          "not_entailed": 0,
+          "not_entailed_rate": 0.0,
+          "offer_mixing_error": 0,
+          "scope_or_negation_error": 0,
+          "total_checked": 21,
+          "ungrounded_inference": 0
+        },
+        "offers": {
+          "cand_unmatched": 0,
+          "false_zero_gold": 0,
+          "gold_unmatched": 2,
+          "matched": 5,
+          "type_ok": 5
+        },
+        "strict_all": {
+          "denom_p": 21,
+          "denom_r": 27,
+          "f1": 0.5833,
+          "p": 0.6667,
+          "r": 0.5185
+        },
+        "strict_excl_extra": {
+          "denom_p": 20,
+          "denom_r": 27,
+          "f1": 0.5957,
+          "p": 0.7,
+          "r": 0.5185
+        }
+      },
+      "v2_0_gate_stats": {
+        "accepted_fact_count": 27,
+        "auto_unresolved_count": 0,
+        "false_offer_flagged_count": 0,
+        "layer2_rejected_count": 0,
+        "layer2_unresolved_count": 0,
+        "rejected_fact_count": 0,
+        "unresolved_fact_count": 0
+      },
+      "v2_1_gate_stats": {
+        "accepted_fact_count": 21,
+        "auto_unresolved_count": 0,
+        "false_offer_flagged_count": 0,
+        "layer2_rejected_count": 6,
+        "layer2_unresolved_count": 0,
+        "rejected_fact_count": 6,
+        "unresolved_fact_count": 0
+      },
+      "v2_1_handoff_totals": {
+        "dropped_rejected": 6,
+        "facts": 21,
+        "logic_trees": 16,
+        "offers": 5,
+        "unresolved": 0
+      }
+    }
+  }
+}

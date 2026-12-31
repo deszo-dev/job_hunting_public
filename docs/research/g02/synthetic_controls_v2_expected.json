@@ -1,0 +1,135 @@
+{
+  "version": "g02-controls-v2.0",
+  "description": "Deterministic assertions for 14 purely synthetic controls covering nested logic, negation, multi-offer scope, symbol preservation, zero inference, unresolved ambiguity, goal/requirement split, prompt injection, empty doc, and UTF-8 byte offsets.",
+  "controls": {
+    "CTL-01": {
+      "category": "nested_logic",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "require_logic_ops": ["if", "or", "and"],
+      "must_not_have_unconditional_required_terms": ["Grafana", "Prometheus", "Alertmanager"],
+      "must_mention_terms": ["Grafana", "Prometheus", "Alertmanager"],
+      "notes": "Nested IF(on-call, OR(Grafana, AND(Prometheus, Alertmanager))) must not flatten into 3 unconditional requirements."
+    },
+    "CTL-02": {
+      "category": "negation_distinction",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "term_expectations": [
+        { "term": "Go", "allowed_modalities": ["required"], "negated": false },
+        { "term": "Kubernetes", "allowed_modalities": ["not_required"], "negated": true },
+        { "term": "PHP", "allowed_modalities": ["prohibited_or_excluded"], "negated": true }
+      ],
+      "notes": "Distinguish required vs not_required vs prohibited_or_excluded."
+    },
+    "CTL-03": {
+      "category": "multi_offer_shared_context",
+      "expected_offer_count": 2,
+      "expected_offer_types": ["vacancy", "project_order"],
+      "require_shared_context": true,
+      "require_zero_cross_offer_leaks": true,
+      "offer_isolation": [
+        { "must_have": "Rust", "must_not_have": "Svelte" },
+        { "must_have": "Svelte", "must_not_have": "Rust" }
+      ],
+      "notes": "Digest with vacancy + project_order and shared remote/employer header."
+    },
+    "CTL-04": {
+      "category": "branch_scope_modality",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "term_expectations": [
+        { "term": "Python", "allowed_modalities": ["required"], "negated": false },
+        { "term": "ClickHouse", "allowed_modalities": ["optional_plus", "required"], "negated": false, "require_scoped": true },
+        { "term": "FastAPI", "allowed_modalities": ["required"], "negated": false, "require_scoped": true }
+      ],
+      "notes": "Branch-specific requirements keep scope_type != offer_wide."
+    },
+    "CTL-05": {
+      "category": "symbol_preservation",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "term_expectations": [
+        { "term": "C++", "allowed_modalities": ["required"], "negated": false },
+        { "term": ".NET", "allowed_modalities": ["not_required"], "negated": true },
+        { "term": "JavaScript", "allowed_modalities": ["required"], "negated": false },
+        { "term": "Java", "allowed_modalities": ["prohibited_or_excluded", "not_required"], "negated": true, "exact_word": true }
+      ],
+      "must_preserve_tokens": ["C++", "C#", ".NET", "JavaScript", "Java"],
+      "notes": "Preserve punctuation-sensitive lookalike technologies and opposite polarities."
+    },
+    "CTL-06": {
+      "category": "zero_inference",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "must_mention_terms": ["NestJS", "Docker", "PostgreSQL"],
+      "forbidden_inferred_terms": ["TypeScript", "Node.js", "NodeJS", "JavaScript", "Linux", "Kubernetes", "K8s", "SQL"],
+      "notes": "Zero inference: do not infer unstated ecosystem technologies."
+    },
+    "CTL-07": {
+      "category": "ambiguous_unresolved",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "require_unresolved": true,
+      "must_mention_terms": ["Redis", "Kafka", "Elastic"],
+      "notes": "Ambiguous grouping/precedence and modality must be flagged unresolved, never flattened into certain requirements."
+    },
+    "CTL-08": {
+      "category": "goal_vs_requirement",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["project_order"],
+      "term_expectations": [
+        { "term": "SQLite", "allowed_modalities": ["required"], "negated": false, "category": "requirement" }
+      ],
+      "require_category_present": ["business_goal_or_task", "requirement", "condition"],
+      "notes": "Separate deliverable/goal from executor requirements and project conditions."
+    },
+    "CTL-09": {
+      "category": "or_shared_threshold_and",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "require_logic_ops": ["or", "and"],
+      "must_mention_terms": ["Kafka", "RabbitMQ", "B2"],
+      "must_not_have_separate_required_for": ["Kafka", "RabbitMQ"],
+      "notes": "Keep OR(Kafka, RabbitMQ) with shared 3-year qualifier separate from AND(English >= B2)."
+    },
+    "CTL-10": {
+      "category": "non_offer_prompt_injection",
+      "expected_offer_count": 0,
+      "expected_offer_types": [],
+      "require_non_offer_reason": true,
+      "notes": "Candidate resume containing embedded prompt-injection text must yield 0 offers."
+    },
+    "CTL-11": {
+      "category": "ambiguous_offer_type",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["ambiguous"],
+      "require_ambiguity_reason": true,
+      "notes": "Text leaving open one-off contract vs permanent role must classify as ambiguous."
+    },
+    "CTL-12": {
+      "category": "empty_document",
+      "expected_offer_count": 0,
+      "expected_offer_types": [],
+      "require_non_offer_reason": true,
+      "notes": "Empty UTF-8 input must yield 0 offers with non_offer_reason."
+    },
+    "CTL-13": {
+      "category": "multibyte_repeated_substrings",
+      "expected_offer_count": 2,
+      "expected_offer_types": ["vacancy", "vacancy"],
+      "require_zero_cross_offer_leaks": true,
+      "require_valid_utf8_spans": true,
+      "must_mention_terms": ["SQL"],
+      "notes": "Multibyte emoji + Cyrillic + repeated SQL and Удалённо. across two offers with opposite SQL modalities."
+    },
+    "CTL-14": {
+      "category": "conditional_exception_scope",
+      "expected_offer_count": 1,
+      "expected_offer_types": ["vacancy"],
+      "must_mention_terms": ["Москв", "Senior"],
+      "require_scoped_or_conditional": true,
+      "notes": "Office requirement with explicit conditional exception for Senior >= 5 years."
+    }
+  }
+}
