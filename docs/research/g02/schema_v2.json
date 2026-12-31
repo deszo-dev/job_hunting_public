@@ -670,7 +670,19 @@
           }
         }
       },
-      "logic_trees": { "type": "array" },
+      "logic_trees": {
+        "type": "array",
+        "description": "Compiled AST logic trees without raw quotes or occurrence_index; condition_evidence entries contain only {utf8_start, utf8_end, quote_sha256, span_role}.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["offer_id", "tree"],
+          "properties": {
+            "offer_id": { "type": "string", "minLength": 1 },
+            "tree": { "type": "object" }
+          }
+        }
+      },
       "dropped_rejected_fact_count": { "type": "integer", "minimum": 0 },
       "unresolved_fact_count": { "type": "integer", "minimum": 0 }
     }

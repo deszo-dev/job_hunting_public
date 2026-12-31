@@ -39,7 +39,7 @@
 | `input_id` | `string` | Локальный ID исходного документа |
 | `offers[]` | `array` | Подтверждённые офферы (`offer_id`, `offer_type`, `boundary_valid`, `boundary_intervals`, `ambiguity_reason`); ложные офферы, отклонённые Layer 2, исключаются |
 | `facts[]` | `array` | Факты со статусами `accepted` и `unresolved` |
-| `logic_trees[]` | `array` | Скомпилированные AST-деревья (`if`, `or`, `and`, `not`, `ref`, `unresolved`) без циклов и висячих ссылок |
+| `logic_trees[]` | `array` | Скомпилированные AST-деревья (`if`, `or`, `and`, `not`, `ref`, `unresolved`) без циклов, висячих ссылок и сырых цитат (`offer_id`, `tree`; внутри `condition_evidence` остаются только `{utf8_start, utf8_end, quote_sha256, span_role}`) |
 | `dropped_rejected_fact_count` | `int` | Число отброшенных на входе G-03 фактов (Layer 1 + Layer 2) |
 | `unresolved_fact_count` | `int` | Число фактов со статусом `unresolved` |
 
@@ -55,7 +55,7 @@
 - `scope`: `{scope_type: offer_wide | conditional | branch_local | role_specific | phase_specific | unknown, scope_label}`
 - `conditions_or_qualifiers`: `string[]`
 - `alternatives`: `string[]`
-- `logic_tree`: скомпилированное дерево условий или `null`
+- `logic_tree`: скомпилированное дерево условий (идентично соответствующему элементу верхнеуровневого `logic_trees[]`, без сырых `quote`/`occurrence_index` в `condition_evidence`) или `null`
 - `unresolved_reason`: обязательная причина при `verification_status == "unresolved"`, иначе `null`
 - `provenance`:
   - `original_id`, `original_sha256`
@@ -67,7 +67,7 @@
 
 - Поля `offer_id`, `fact_id`, `fact_rev`, `verification_status`, `extractor_version`, `original_sha256`, `representation_id`, `utf8_start/utf8_end`, `quote_sha256` напрямую соответствуют минимальному экспериментальному контракту из раздела «Минимальный экспериментальный контракт» аудита G-03.
 - В настоящем пилоте `original_sha256` и `representation_sha256` совпадают для прямого UTF-8 текста (`representation_id: "utf8-v1"`). При появлении конвертации HTML/Markdown → текст в будущих задачах они будут различаться независимо.
-- `export_g03_handoff` не включает сырой текст документов и сырые цитаты — проверка `quote_sha256` и диапазонов выполняется локально в разрешённой среде при наличии доступа к представлению.
+- `export_g03_handoff` не включает сырой текст документов и сырые цитаты (включая рекурсивную сериализацию `condition_evidence` внутри узлов `if`/`unresolved` верхнеуровневого `logic_trees[]` и вложенного `facts[].logic_tree` только в поля `{utf8_start, utf8_end, quote_sha256, span_role}` без `quote` и `occurrence_index`, с сохранением смыслового `condition_text` и fail-closed проверкой каждого диапазона). В локальном `.verified.json` сырые цитаты и смещения сохраняются для локального аудита. Проверка `quote_sha256` и диапазонов выполняется локально в разрешённой среде при наличии доступа к представлению.
 - Если тело оригинала изменилось или удалено (как отмечено в аудите G-03 для `Original Storage`), пересверка старого диапазона по новому телу запрещена.
 
 ## Fail-closed гарантии шлюза (`g02-gate-v2.1`)

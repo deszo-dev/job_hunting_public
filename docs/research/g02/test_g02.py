@@ -1193,6 +1193,140 @@ class FailClosedGateRegressionTests(unittest.TestCase):
         self.assertEqual(handoff["unresolved_fact_count"], 0)
         self.assertEqual(handoff["logic_trees"], [])
 
+    def test_handoff_strips_raw_quotes_from_if_and_nested_unresolved_condition_evidence(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, validate_schema, verify_layer1
+
+        def assert_no_raw_quote_keys(obj: object, path: str = "$") -> None:
+            if isinstance(obj, dict):
+                self.assertNotIn("quote", obj, f"raw quote leaked at {path}")
+                self.assertNotIn("occurrence_index", obj, f"occurrence_index leaked at {path}")
+                for k, v in obj.items():
+                    assert_no_raw_quote_keys(v, f"{path}.{k}")
+            elif isinstance(obj, list):
+                for i, v in enumerate(obj):
+                    assert_no_raw_quote_keys(v, f"{path}[{i}]")
+
+        schemas = load_schemas()
+        # Case A: exact repro (If remote, Rust.)
+        text_a = "If remote, Rust."
+        rec_a = make_rec("T-RAW-IF", text_a)
+        cond_a = [make_span("If remote", 0, "condition_header")]
+        p1 = make_pass1_single()
+        p2_a = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust", scope_type="conditional", scope_label="remote", scope_evidence=cond_a)],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "I1", "op": "if", "fact_id": None, "child_ids": ["R1"], "condition_fact_id": None, "condition_text": "If remote", "condition_evidence": cond_a, "negation_kind": None, "reason": None},
+                ],
+                roots=["I1"],
+            )
+        }
+        l1_a = verify_layer1(rec_a, p1, p2_a, schemas)
+        ver_a = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1")],
+                "logic_verdicts": [{"root_id": "I1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        final_a = apply_verification_gate(l1_a, ver_a, schemas)
+        # Local verified artifact retains raw quote/occurrence_index for local audit
+        local_ce_a = final_a["offers"][0]["logic_trees"][0]["condition_evidence"][0]
+        self.assertEqual(local_ce_a["quote"], "If remote")
+        self.assertEqual(local_ce_a["occurrence_index"], 0)
+
+        handoff_a = export_g03_handoff(final_a, extractor_version="g02-cand-c-v2.1")
+        self.assertEqual(validate_schema(handoff_a, schemas["g03_handoff_v2_schema"]), [])
+        top_tree_a = handoff_a["logic_trees"][0]["tree"]
+        emb_tree_a = handoff_a["facts"][0]["logic_tree"]
+        self.assertEqual(top_tree_a, emb_tree_a)
+        self.assertEqual(top_tree_a["condition_text"], "If remote")
+        self.assertEqual(len(top_tree_a["condition_evidence"]), 1)
+        ce_out_a = top_tree_a["condition_evidence"][0]
+        self.assertEqual(set(ce_out_a.keys()), {"utf8_start", "utf8_end", "quote_sha256", "span_role"})
+        raw_a = text_a.encode("utf-8")
+        self.assertEqual(ce_out_a["utf8_start"], 0)
+        self.assertEqual(ce_out_a["utf8_end"], len("If remote".encode("utf-8")))
+        self.assertEqual(ce_out_a["quote_sha256"], hashlib.sha256(raw_a[ce_out_a["utf8_start"]:ce_out_a["utf8_end"]]).hexdigest())
+        self.assertEqual(ce_out_a["span_role"], "condition_header")
+        assert_no_raw_quote_keys(handoff_a)
+
+        # Case B: nested if -> unresolved with condition_evidence at depth 2
+        text_b = "If on-call, Grafana or Prometheus."
+        rec_b = make_rec("T-RAW-NEST", text_b)
+        cond_b1 = [make_span("If on-call", 0, "condition_header")]
+        cond_b2 = [make_span("Grafana or Prometheus", 0, "condition_header")]
+        p2_b = {
+            "O1": make_pass2(
+                "O1",
+                [
+                    make_fact("F1", "Grafana", "Grafana", scope_type="conditional", scope_label="on-call", scope_evidence=cond_b1),
+                    make_fact("F2", "Prometheus", "Prometheus", scope_type="conditional", scope_label="on-call", scope_evidence=cond_b1),
+                ],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "U1", "op": "unresolved", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": "unclear grouping", "condition_evidence": cond_b2, "negation_kind": None, "reason": "ambiguous_group"},
+                    {"node_id": "I1", "op": "if", "fact_id": None, "child_ids": ["U1"], "condition_fact_id": None, "condition_text": "on-call", "condition_evidence": cond_b1, "negation_kind": None, "reason": None},
+                ],
+                roots=["I1"],
+            )
+        }
+        l1_b = verify_layer1(rec_b, p1, p2_b, schemas)
+        ver_b = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [
+                    {**_accept_verdict("F1"), "structure_valid": False, "verdict": "mark_unresolved", "reason_code": "ambiguous_group"},
+                    {**_accept_verdict("F2"), "structure_valid": False, "verdict": "mark_unresolved", "reason_code": "ambiguous_group"},
+                ],
+                "logic_verdicts": [{"root_id": "I1", "structure_valid": False, "no_flattening": True, "scope_valid": True, "verdict": "mark_unresolved", "reason_code": "ambiguous_group"}],
+                "summary_notes": "ok",
+            }
+        }
+        final_b = apply_verification_gate(l1_b, ver_b, schemas)
+        handoff_b = export_g03_handoff(final_b, extractor_version="g02-cand-c-v2.1")
+        self.assertEqual(validate_schema(handoff_b, schemas["g03_handoff_v2_schema"]), [])
+        top_tree_b = handoff_b["logic_trees"][0]["tree"]
+        self.assertEqual(top_tree_b, handoff_b["facts"][0]["logic_tree"])
+        self.assertEqual(top_tree_b, handoff_b["facts"][1]["logic_tree"])
+        self.assertEqual(top_tree_b["condition_text"], "on-call")
+        nested_u = top_tree_b["children"][0]
+        self.assertEqual(nested_u["op"], "unresolved")
+        self.assertEqual(nested_u["condition_text"], "unclear grouping")
+        raw_b = text_b.encode("utf-8")
+        for node, expected_quote in ((top_tree_b, "If on-call"), (nested_u, "Grafana or Prometheus")):
+            ce = node["condition_evidence"][0]
+            self.assertEqual(set(ce.keys()), {"utf8_start", "utf8_end", "quote_sha256", "span_role"})
+            expected_bytes = expected_quote.encode("utf-8")
+            self.assertEqual(raw_b[ce["utf8_start"]:ce["utf8_end"]], expected_bytes)
+            self.assertEqual(ce["quote_sha256"], hashlib.sha256(expected_bytes).hexdigest())
+            self.assertEqual(ce["span_role"], "condition_header")
+        assert_no_raw_quote_keys(handoff_b)
+
+        # Case C: fail-closed rejection on invalid condition_evidence spans
+        for label, mut in (
+            ("utf8_start_none", lambda sp: sp.__setitem__("utf8_start", None)),
+            ("utf8_end_before_start", lambda sp: (sp.__setitem__("utf8_start", 5), sp.__setitem__("utf8_end", 3))),
+            ("invalid_quote_sha256", lambda sp: sp.__setitem__("quote_sha256", "not-a-sha256")),
+            ("missing_span_role", lambda sp: sp.__setitem__("span_role", "")),
+            ("bool_offset", lambda sp: sp.__setitem__("utf8_start", True)),
+        ):
+            with self.subTest(case=label):
+                bad = json.loads(json.dumps(final_a))
+                mut(bad["offers"][0]["logic_trees"][0]["condition_evidence"][0])
+                with self.assertRaises(ValueError):
+                    export_g03_handoff(bad)
+
 
 class MetricsAndPrivacyTests(unittest.TestCase):
     def test_synthetic_controls_files_integrity(self) -> None:

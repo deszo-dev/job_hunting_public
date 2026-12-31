@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_SCHEMA_PATH = HERE / "schema_v2.json"
 SCHEMA_VERSION = "g02-v2.0"
 GATE_VERSION = "g02-gate-v2.1"
+_HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def load_schemas(path: Path | None = None) -> dict[str, Any]:
@@ -1358,6 +1359,58 @@ def apply_verification_gate(
     return result
 
 
+def _sanitize_handoff_span(sp: Any, context: str) -> dict[str, Any]:
+    """Validate and project a resolved span to provenance-only fields (no raw quote)."""
+    if not isinstance(sp, dict):
+        raise ValueError(f"Invalid span object in handoff for {context}")
+    s = sp.get("utf8_start")
+    e = sp.get("utf8_end")
+    qsha = sp.get("quote_sha256")
+    role = sp.get("span_role")
+    if (
+        isinstance(s, bool)
+        or isinstance(e, bool)
+        or not isinstance(s, int)
+        or not isinstance(e, int)
+        or s < 0
+        or e < s
+    ):
+        raise ValueError(f"Invalid span byte range in handoff for {context}")
+    if not isinstance(qsha, str) or _HEX64_RE.fullmatch(qsha) is None:
+        raise ValueError(f"Invalid span quote_sha256 in handoff for {context}")
+    if not isinstance(role, str) or not role:
+        raise ValueError(f"Invalid span_role in handoff for {context}")
+    return {
+        "utf8_start": s,
+        "utf8_end": e,
+        "quote_sha256": qsha,
+        "span_role": role,
+    }
+
+
+def _sanitize_tree_for_handoff(node: dict[str, Any], offer_id: str) -> dict[str, Any]:
+    """Recursively strip raw quotes/occurrence_index from AST condition_evidence."""
+    if not isinstance(node, dict):
+        raise ValueError(f"Invalid logic tree node in handoff for {offer_id}")
+    nid = node.get("node_id") or "?"
+    out: dict[str, Any] = {}
+    for k, v in node.items():
+        if k == "condition_evidence":
+            if not isinstance(v, list):
+                raise ValueError(f"Invalid condition_evidence in handoff for {offer_id}/{nid}")
+            out[k] = [
+                _sanitize_handoff_span(sp, f"{offer_id}/{nid}.condition_evidence")
+                for sp in v
+            ]
+        elif k == "children":
+            if not isinstance(v, list):
+                raise ValueError(f"Invalid children in handoff for {offer_id}/{nid}")
+            out[k] = [_sanitize_tree_for_handoff(ch, offer_id) for ch in v]
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
 def _find_fact_logic_tree(trees: list[dict[str, Any]], fact_id: str) -> dict[str, Any] | None:
     for tree in trees or []:
         if fact_id in _collect_tree_fact_ids(tree):
@@ -1479,24 +1532,17 @@ def export_g03_handoff(
             if t.get("verification_status") in ("accepted", "unresolved")
             and _collect_tree_fact_ids(t).issubset(active_fids)
         ]
-        for t in valid_trees:
+        sanitized_trees = [_sanitize_tree_for_handoff(t, oid) for t in valid_trees]
+        for t in sanitized_trees:
             logic_trees_out.append({"offer_id": oid, "tree": copy.deepcopy(t)})
 
         for status, bucket in (("accepted", off.get("accepted_facts") or []), ("unresolved", off.get("unresolved_facts") or [])):
             for f in bucket:
-                spans = []
-                for sp in f.get("evidence") or []:
-                    if sp.get("utf8_start") is None or sp.get("utf8_end") is None or not sp.get("quote_sha256"):
-                        raise ValueError(f"Unresolved span leaked into handoff for {oid}/{f.get('fact_id')}")
-                    spans.append(
-                        {
-                            "utf8_start": sp["utf8_start"],
-                            "utf8_end": sp["utf8_end"],
-                            "quote_sha256": sp["quote_sha256"],
-                            "span_role": sp.get("span_role", "fact_text"),
-                        }
-                    )
-                fact_tree = _find_fact_logic_tree(valid_trees, f["fact_id"])
+                spans = [
+                    _sanitize_handoff_span(sp, f"{oid}/{f.get('fact_id')}")
+                    for sp in (f.get("evidence") or [])
+                ]
+                fact_tree = _find_fact_logic_tree(sanitized_trees, f["fact_id"])
                 eff_status = status
                 unres_reason = f.get("unresolved_reason") if status == "unresolved" else None
                 if fact_tree is not None and fact_tree.get("verification_status") == "unresolved" and eff_status != "unresolved":
