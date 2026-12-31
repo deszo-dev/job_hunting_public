@@ -121,3 +121,7 @@ jobs:
         env:
           TEST_RATE: '1'
         run: python3 services/telegram/app/tests/run_t4.py
+      - name: Сверить RPC первичного прохода, повтора и обновления
+        env:
+          TEST_PROFILE: '1'
+        run: python3 services/telegram/app/tests/run_t4.py

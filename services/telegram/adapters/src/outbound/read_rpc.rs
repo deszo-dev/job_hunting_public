@@ -1,3 +1,4 @@
+use super::metrics::Stage;
 use async_nats::{Client, connection::State};
 use std::{sync::atomic::Ordering, time::Duration};
 
@@ -14,6 +15,7 @@ pub(super) async fn request<T: prost::Message + Default>(
     subject: &str,
     body: &impl prost::Message,
 ) -> Result<T, messaging::Error> {
+    let _timer = Stage::Nats.start();
     let stats = client.statistics();
     loop {
         wait_connected(client).await;

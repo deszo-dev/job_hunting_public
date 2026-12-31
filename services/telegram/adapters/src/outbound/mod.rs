@@ -1,5 +1,6 @@
 mod attachments;
 pub(crate) mod load;
+mod metrics;
 mod originals;
 pub(crate) mod postgres;
 mod read_rpc;

@@ -47,6 +47,9 @@ struct Fake {
     expected_id: Option<ChannelId>,
     duplicate: Option<RegistryInputEntry>,
     numeric_first: bool,
+    flood: Duration,
+    pacing: Duration,
+    position: Option<Position>,
     snapshots: Vec<(u64, Status, u64)>,
 }
 impl Fake {
@@ -62,6 +65,9 @@ impl Fake {
             expected_id: ChannelId::new(42),
             duplicate: None,
             numeric_first: false,
+            flood: Duration::ZERO,
+            pacing: Duration::ZERO,
+            position: None,
             snapshots: vec![],
         }
     }
@@ -80,7 +86,7 @@ impl Executor for Fake {
         Ok(entries)
     }
     async fn position(&mut self, _: ChannelId) -> Result<Option<Position>, Error> {
-        Ok(None)
+        Ok(self.position)
     }
     async fn pending_files(&mut self, _: ChannelId) -> Result<Vec<PendingFile>, Error> {
         Ok(vec![])
@@ -109,13 +115,23 @@ impl Executor for Fake {
             .max(Instant::now() + Duration::from_secs(u64::from(seconds.ok_or(Error::Input)?)));
         Ok(())
     }
-    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
+    async fn try_begin_telegram_rpc(&mut self) -> Result<Option<WaitReason>, Error> {
         let now = Instant::now();
-        if now < self.retry_not_before.max(self.next_rpc_not_before) {
-            return Ok(false);
+        if now < self.retry_not_before {
+            return Ok(Some(WaitReason::Flood));
+        }
+        if now < self.next_rpc_not_before {
+            return Ok(Some(WaitReason::Pacing));
         }
         self.next_rpc_not_before = now + self.rpc_interval;
-        Ok(true)
+        Ok(None)
+    }
+    fn observe_wait(&mut self, reason: WaitReason, elapsed: Duration) {
+        match reason {
+            WaitReason::Flood => self.flood += elapsed,
+            WaitReason::Pacing => self.pacing += elapsed,
+            _ => {}
+        }
     }
     async fn resolution_lookup(
         &mut self,
@@ -154,8 +170,11 @@ impl Executor for Fake {
         &mut self,
         status: Status,
         p: &Progress,
-        _: Option<&Page>,
+        page: Option<&Page>,
     ) -> Result<(), Error> {
+        if let Some(checkpoint) = page.and_then(|p| p.checkpoint) {
+            self.position = Some(checkpoint);
+        }
         self.snapshots
             .push((self.start.elapsed().as_secs(), status, p.processed()));
         Ok(())
@@ -340,8 +359,8 @@ impl Executor for AttachmentFake {
     async fn defer_account(&mut self, _: Option<u32>) -> Result<(), Error> {
         Ok(())
     }
-    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
-        Ok(true)
+    async fn try_begin_telegram_rpc(&mut self) -> Result<Option<WaitReason>, Error> {
+        Ok(None)
     }
     async fn resolution_lookup(
         &mut self,
@@ -428,6 +447,7 @@ struct Script {
     start: Instant,
     calls: RefCell<Vec<(&'static str, u64)>>,
     failure: Option<Error>,
+    pages: RefCell<std::collections::VecDeque<Vec<i32>>>,
 }
 impl Script {
     fn new(start: Instant, failure: Option<Error>) -> Self {
@@ -435,6 +455,7 @@ impl Script {
             start,
             calls: RefCell::default(),
             failure,
+            pages: RefCell::default(),
         }
     }
     fn request(&self, name: &'static str) -> Result<(), Error> {
@@ -483,7 +504,14 @@ impl Source for Script {
         _: Option<i32>,
     ) -> Result<Vec<HistoryEntry>, Error> {
         self.request("page")?;
-        Ok(vec![])
+        Ok(self
+            .pages
+            .borrow_mut()
+            .pop_front()
+            .unwrap_or_default()
+            .into_iter()
+            .map(HistoryEntry::Empty)
+            .collect())
     }
 }
 
@@ -506,6 +534,7 @@ async fn crash_before_first_sleep_preserves_account_deadline() -> Result<(), Err
     };
     let normal = Script::new(start, None);
     execute(&mut next, "pinned", &normal).await?;
+    assert_eq!(next.flood, Duration::from_secs(43));
     assert_eq!(
         *normal.calls.borrow(),
         [("id", 60), ("username", 60), ("page", 60)]
@@ -908,6 +937,11 @@ async fn latest_of_server_and_preventive_deadlines_controls_retries() -> Result<
         port.rpc_interval = Duration::from_secs(3);
         let source = Script::new(start, Some(Error::FloodWait(Some(pause))));
         execute(&mut port, "pinned", &source).await?;
+        assert_eq!(port.flood, Duration::from_secs(u64::from(pause)));
+        assert_eq!(
+            port.pacing + port.flood,
+            Duration::from_secs(first_retry + 6)
+        );
         assert_eq!(
             *source.calls.borrow(),
             [
@@ -983,5 +1017,59 @@ async fn cold_session_new_owner_does_not_restore_expected_id() -> Result<(), Err
     assert_eq!(port.snapshots.last(), Some(&(0, Status::Partial, 2)));
     let old = AddressTarget::Username(Username::parse("old").ok_or(Error::Input)?);
     assert_eq!(port.lookup_bindings[&("pinned".into(), old)], id);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn history_stops_only_after_validating_the_entire_last_page() -> Result<(), Error> {
+    let checkpoint = |latest, before| {
+        Some(Position {
+            latest: Some(latest),
+            before,
+        })
+    };
+    for (initial, pages, calls, expected) in [
+        // Короткий ответ с пропуском ID не доказывает конец.
+        (None, vec![vec![3], vec![1]], 2, checkpoint(3, None)),
+        (None, vec![vec![3]], 2, checkpoint(3, None)),
+        // Нижняя граница инкремента не равна нулю.
+        (
+            checkpoint(40, None),
+            vec![vec![42, 41]],
+            1,
+            checkpoint(42, None),
+        ),
+        (
+            checkpoint(40, None),
+            vec![vec![42]],
+            2,
+            checkpoint(42, None),
+        ),
+        // После рестарта старый курсор независим от нового.
+        (
+            checkpoint(40, Some(4)),
+            vec![vec![41], vec![3, 1]],
+            2,
+            checkpoint(41, None),
+        ),
+        // Нельзя выходить из цикла по первому ID 1 и скрывать ошибку хвоста.
+        (None, vec![vec![1, 1]], 1, None),
+    ] {
+        let mut port = Fake::new(Instant::now());
+        port.position = initial;
+        let source = Script::new(port.start, None);
+        *source.pages.borrow_mut() = pages.into();
+        execute(&mut port, "pinned", &source).await?;
+        assert_eq!(port.position, expected);
+        assert_eq!(
+            source
+                .calls
+                .borrow()
+                .iter()
+                .filter(|(k, _)| *k == "page")
+                .count(),
+            calls
+        );
+    }
     Ok(())
 }
