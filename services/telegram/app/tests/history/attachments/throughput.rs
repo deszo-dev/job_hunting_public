@@ -283,7 +283,9 @@ fn stream_json(expected: &[Vec<u8>]) -> Test {
         assert_eq!(&rows.next().ok_or("row")??, body);
     }
     assert!(rows.next().is_none());
-    std::fs::remove_file(path)?;
+    if env::var("TEST_THROUGHPUT")? != "serial" {
+        std::fs::remove_file(path)?;
+    }
     emit(json!({"flush_us":flush,"synced_us":synced,"pages":distribution(pages)}))
 }
 

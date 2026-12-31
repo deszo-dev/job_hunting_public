@@ -103,6 +103,30 @@ def run():
             test = "history::attachments::s9"
         subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
                         "--", "--exact", test, "--ignored", "--nocapture"], check=True, env=env)
+        if bulk == "serial":
+            # Вход только от собственного синтетического теста, в том же новом контейнере.
+            # Печатаем только числовые агрегаты после сверки обоих проходов.
+            import json
+            script = Path(__file__).with_name("throughput.sql").read_text(encoding="utf8")
+            migration = Path("services/originals/adapters/migrations/2026-12-28-000053_originals/up.sql")
+            fixture = log.with_suffix(".ndjson")
+            rows = fixture.read_text(encoding="utf8").splitlines()
+            if len(rows) != 10_000 or any("\\" in line or not line.startswith("{") for line in rows):
+                raise RuntimeError("invalid synthetic COPY input")
+            first, second = script.split("-- RECONNECT")
+            first = first.replace("-- MIGRATION", migration.read_text(encoding="utf8"))
+            docker(*sql, "postgres", "-qAt", data=first.replace("-- FIXTURE", "\n".join(rows)).encode())
+            output = docker(*sql, "postgres", "-qAt", data=second.encode()).splitlines()
+            if len(output) != 4:
+                raise RuntimeError("missing batch results")
+            with log.open("a", encoding="utf8") as report:
+                for line in output:
+                    sample = json.loads(line)
+                    print("bench", json.dumps(sample))
+                    print(json.dumps(sample), file=report)
+                report.flush()
+                os.fsync(report.fileno())
+            fixture.unlink()
         if t6 or test == "history::pacing_checkpoint":
             return
         if test == "history::history":
