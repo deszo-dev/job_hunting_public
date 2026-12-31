@@ -18,8 +18,9 @@ class Decision:
 
 
 def entry(log, op, source, target, reason):
+    version = len({d.id for d in log})
     return Decision(
-        f"d{len(log) + 1}", len(log), op, source, target, reason, "proposal", "review"
+        f"d{version + 1}", version, op, source, target, reason, "proposal", "review"
     )
 
 
@@ -103,6 +104,14 @@ def replay(log, facts):
                 raise ValueError("Операция")
             if d.op in ("concept", "alias"):
                 forms[d.id] = Form(key(f.term), f.scope, dst, d.id, d.op == "alias")
+        if d.op in ("concept", "alias", "revoke"):
+            # Новая коллизия имени также требует пересмотра старых привязок.
+            current = View(len(seen) + 1, tuple(forms.values()), {}, ())
+            links = {
+                i: (s, ref)
+                for i, (s, ref) in links.items()
+                if proof(current, facts[s]) == forms[ref]
+            }
         seen[d.id] = d
     return View(
         len(seen),

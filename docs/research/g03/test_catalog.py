@@ -90,3 +90,15 @@ class Catalog(unittest.TestCase):
         f = Fact("C+", also="C++")
         self.assertEqual(c.accept(view, f, [("b", 0.01, "trgm")]), "b")
         self.assertIsNone(c.accept(view, f, [("a", 1, "trgm")]))
+
+    def test_retry_then_append(self):
+        retried = self.log + (self.log[-1],)
+        new = c.entry(retried, "alias", "x", "a", "Проверено")
+        self.assertEqual(self.view(retried + (new,)).version, 3)
+
+    def test_later_conflict_suspends_old_link(self):
+        self.facts["x"] = Fact("C")
+        bound = self.log + (c.entry(self.log, "bind", "x", "d1", "Точное имя"),)
+        ambiguous = bound + (c.entry(bound, "alias", "a", "b", "Ошибка проверки"),)
+        self.assertEqual(self.view(bound).bindings, {"x": "a"})
+        self.assertEqual(self.view(ambiguous).bindings, {})

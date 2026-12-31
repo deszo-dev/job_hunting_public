@@ -71,3 +71,7 @@ class Input(unittest.TestCase):
     def test_missing_fact(self):
         row = replace(self.row, facts=(None,), roots=(0,))
         self.assertFalse(a.valid(row, a.freeze((row,))))
+
+    def test_empty_structure_remains_unknown(self):
+        empty = replace(self.row, facts=(), roots=(0,))
+        self.assertEqual(a.g4.project(a.export(empty, ()), "base"), (None, ["unknown"]))

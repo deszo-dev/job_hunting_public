@@ -131,7 +131,7 @@ def valid(row, snapshot):
 
 def export(row, links):
     """После valid. None блокирует весь оффер, включая частично разобранный."""
-    if len(links) != len(row.facts) or not all(links):
+    if not links or len(links) != len(row.facts) or not all(links):
         return g4.Offer(row.name, row.kind, ({"unknown": None},))
     required, details, optional = [], [], []
     for root in row.roots:
