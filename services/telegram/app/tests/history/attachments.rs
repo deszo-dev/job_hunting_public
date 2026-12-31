@@ -458,6 +458,43 @@ async fn create_bucket() -> Test<Box<Bucket>> {
     Ok(created.bucket)
 }
 
+async fn profile_once(c: &Client, fixture: Value, pages: u64, files: u64) -> Test<LoadSummary> {
+    use std::io::{BufRead, BufReader};
+    let mut worker = worker(fixture).await?;
+    let stderr = worker.0.stderr.take().ok_or("profile stderr")?;
+    // Терминальное событие может прийти раньше PubAck и записи метрик.
+    // Держим процесс до получения строки, не полагаясь на скорость CI.
+    let read = tokio::task::spawn_blocking(move || {
+        BufReader::new(stderr)
+            .lines()
+            .map_while(Result::ok)
+            .find_map(|line| line.strip_prefix("load_metrics ").map(str::to_owned))
+    });
+    let id = create(c).await?;
+    let status = wait_status(c, &id, Completed).await?;
+    let line = timeout(Duration::from_secs(10), read)
+        .await??
+        .ok_or("load_metrics")?;
+    let sample: Value = serde_json::from_str(&line)?;
+    println!("load_metrics {sample}");
+    for (key, expected) in [
+        ("contacts.resolveUsername", 1),
+        ("channels.getChannels", 1),
+        ("messages.getHistory", pages),
+        ("upload.getFile", files),
+        ("s3", files),
+        ("flood", 0),
+    ] {
+        assert_eq!(sample[key]["count"], expected, "{key}");
+    }
+    for key in ["nats", "postgres", "pacing"] {
+        assert!(sample[key]["ns"].as_u64().is_some_and(|v| v > 0), "{key}");
+    }
+    Ok(LoadSummary::decode(
+        status.details.ok_or("details")?.value.as_slice(),
+    )?)
+}
+
 #[tokio::test]
 #[ignore = "Только изолированный run_t4.py с TEST_PROFILE=1"]
 async fn profile() -> Test {
@@ -484,16 +521,16 @@ async fn profile() -> Test {
         .collect::<Vec<_>>();
     let mut fixture = json!({"names":{"one":1001},"channels":{"1001":rows},
         "documents":{"1001":{"1":{"id":11,"name":"sample.md","size":7}}}});
-    let first = run(c, fixture.clone(), Completed).await?;
+    let first = profile_once(c, fixture.clone(), 2, 1).await?;
     assert_eq!((first.messages_created, first.attachments_saved), (101, 1));
     assert_eq!(totals(c).await?, (101, 1, 7));
-    let repeat = run(c, fixture.clone(), Completed).await?;
+    let repeat = profile_once(c, fixture.clone(), 1, 0).await?;
     assert_eq!((repeat.messages_received, repeat.attachments_saved), (0, 0));
     fixture["channels"]["1001"]
         .as_array_mut()
         .ok_or("rows")?
         .insert(0, json!([102, 2000000000, "new"]));
-    let delta = run(c, fixture, Completed).await?;
+    let delta = profile_once(c, fixture, 1, 0).await?;
     assert_eq!((delta.messages_created, delta.messages_received), (1, 1));
     assert_eq!(totals(c).await?, (102, 1, 7));
     assert_eq!(

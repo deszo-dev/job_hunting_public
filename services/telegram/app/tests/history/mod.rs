@@ -35,6 +35,9 @@ async fn worker_with_mode(
     } else {
         cmd.env_remove("TELEGRAM_ATTACHMENTS_MODE");
     }
+    if env::var("TEST_PROFILE").as_deref() == Ok("1") {
+        cmd.stderr(Stdio::piped());
+    }
     let mut svc = Service(cmd.spawn()?);
     let address = env::var("TELEGRAM_READINESS_ADDR")?;
     for _ in 0..200 {

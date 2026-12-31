@@ -345,6 +345,9 @@ impl<P: Executor> Job<'_, P> {
                 self.tick().await?;
             }
             let u = &mut self.progress.units[index];
+            // Обе границы исключающие. После проверки всей страницы между
+            // L и L+1 больше нет ID. Короткая страница сама по себе не предел.
+            done |= before == Some(i64::from(lower.unwrap_or(0)) + 1);
             // В свежем проходе до последней страницы сохраняется только журнал.
             if history || done {
                 let position = if history {

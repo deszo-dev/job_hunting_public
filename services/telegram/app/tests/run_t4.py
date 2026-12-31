@@ -1,4 +1,4 @@
-"""Одноразовый стенд T4, T5 (TEST_T5=1) или T6 (TEST_T6=1). Запускать из корня репозитория."""
+"""Из корня проекта. T4 по умолчанию, либо TEST_T5, TEST_T6, TEST_RATE или TEST_PROFILE = 1."""
 import os
 import socket
 import subprocess
@@ -91,20 +91,8 @@ def run():
             test = "history::pacing_checkpoint"
         elif t6:
             test = "history::attachments::s9"
-        result = subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
-                        "--", "--exact", test, "--ignored", "--nocapture"], env=env,
-                       stderr=subprocess.PIPE if profile else None, text=True, encoding="utf-8", errors="replace")
-        if result.returncode and result.stderr:
-            print(result.stderr)
-        result.check_returncode()
-        if profile:
-            import json
-            summaries = [json.loads(line.removeprefix("load_metrics ")) for line in result.stderr.splitlines()
-                         if line.startswith("load_metrics ")]
-            for sample in summaries:
-                print(json.dumps(sample))
-            if len(summaries) != 3:
-                raise RuntimeError("Ожидались метрики трёх операций")
+        subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
+                        "--", "--exact", test, "--ignored", "--nocapture"], check=True, env=env)
         if t6 or test == "history::pacing_checkpoint":
             return
         if test == "history::history":
