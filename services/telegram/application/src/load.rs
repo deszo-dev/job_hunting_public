@@ -96,6 +96,14 @@ impl CachedLookup {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitReason {
+    Flood,
+    Pacing,
+    Disconnected,
+    Retry,
+}
+
 #[allow(async_fn_in_trait)]
 pub trait Executor {
     async fn registry(&self, version: &str) -> Result<Vec<RegistryInputEntry>, Error>;
@@ -113,7 +121,9 @@ pub trait Executor {
     ) -> Result<(), FileError>;
     async fn defer_account(&mut self, seconds: Option<u32>) -> Result<(), Error>;
     /// Атомарно занимает следующий разрешённый слот запроса аккаунта. Не выдаёт слот во время FLOOD_WAIT.
-    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error>;
+    /// None означает успешную резервацию, иначе возвращается причина ожидания.
+    async fn try_begin_telegram_rpc(&mut self) -> Result<Option<WaitReason>, Error>;
+    fn observe_wait(&mut self, _reason: WaitReason, _elapsed: Duration) {}
     async fn resolution_lookup(
         &mut self,
         version: &str,
@@ -164,8 +174,10 @@ impl<P: Executor> Job<'_, P> {
         Ok(())
     }
 
-    async fn wait(&mut self) -> Result<(), Error> {
+    async fn wait(&mut self, reason: WaitReason) -> Result<(), Error> {
+        let start = Instant::now();
         tokio::time::sleep(Duration::from_secs(1)).await;
+        self.port.observe_wait(reason, start.elapsed());
         self.progress.waited += 1;
         self.tick().await
     }
@@ -174,8 +186,8 @@ impl<P: Executor> Job<'_, P> {
         let mut failures = 0;
         loop {
             self.tick().await?;
-            while !self.port.try_begin_telegram_rpc().await? {
-                self.wait().await?;
+            while let Some(reason) = self.port.try_begin_telegram_rpc().await? {
+                self.wait(reason).await?;
             }
             // Актуализация не должна отменять запрос и начинать его заново.
             let request = timeout(Duration::from_secs(10), call());
@@ -197,7 +209,7 @@ impl<P: Executor> Job<'_, P> {
                 }
                 Err(Error::Rpc) if failures < 2 => {
                     failures += 1;
-                    self.wait().await?;
+                    self.wait(WaitReason::Retry).await?;
                 }
                 other => return other,
             }
@@ -333,6 +345,9 @@ impl<P: Executor> Job<'_, P> {
                 self.tick().await?;
             }
             let u = &mut self.progress.units[index];
+            // Обе границы исключающие. После проверки всей страницы между
+            // L и L+1 больше нет ID. Короткая страница сама по себе не предел.
+            done |= before == Some(i64::from(lower.unwrap_or(0)) + 1);
             // В свежем проходе до последней страницы сохраняется только журнал.
             if history || done {
                 let position = if history {

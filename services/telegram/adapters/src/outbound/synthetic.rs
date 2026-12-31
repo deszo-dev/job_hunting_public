@@ -1,4 +1,5 @@
 //! Управляемые страницы стенда. Нет клиента Telegram или доступа к сессии.
+use super::metrics::Stage;
 use serde::Deserialize;
 use std::{cell::Cell, collections::BTreeMap};
 use telegram_application::{
@@ -32,6 +33,7 @@ impl Sample {
             },
             read: Box::new(move |index| {
                 Box::pin(async move {
+                    let _timer = Stage::File.start();
                     let remaining = actual.saturating_sub(index as u64 * CHUNK as u64);
                     Ok(vec![42; remaining.min(CHUNK as u64) as usize])
                 })
@@ -69,6 +71,7 @@ impl Fixture {
 }
 impl ChannelResolver for Fixture {
     async fn resolve_username(&self, name: &Username) -> Result<LookupResult, Error> {
+        let _timer = Stage::Username.start();
         match self
             .names
             .get(name.as_str())
@@ -76,18 +79,22 @@ impl ChannelResolver for Fixture {
             .flatten()
             .and_then(ChannelId::new)
         {
-            Some(id) => self.resolve_channel_id(id).await,
+            Some(id) => Ok(channel(id)),
             None => Ok(LookupResult::NotFound),
         }
     }
     async fn resolve_channel_id(&self, channel_id: ChannelId) -> Result<LookupResult, Error> {
-        Ok(LookupResult::Channel(ResolvedChannel {
-            channel_id,
-            title: None,
-            canonical_username: None,
-            active_usernames: vec![],
-        }))
+        let _timer = Stage::Channel.start();
+        Ok(channel(channel_id))
     }
+}
+fn channel(channel_id: ChannelId) -> LookupResult {
+    LookupResult::Channel(ResolvedChannel {
+        channel_id,
+        title: None,
+        canonical_username: None,
+        active_usernames: vec![],
+    })
 }
 impl Source for Fixture {
     async fn has_peer(&self, _: ChannelId) -> Result<bool, Error> {
@@ -102,6 +109,7 @@ impl Source for Fixture {
         before: Option<i64>,
         lower: Option<i32>,
     ) -> Result<Vec<HistoryEntry>, Error> {
+        let _timer = Stage::History.start();
         if let Some(err) = self.fault.get() {
             if matches!(err, Error::FloodWait(_)) {
                 self.fault.set(None)

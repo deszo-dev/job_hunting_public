@@ -1,4 +1,4 @@
-"""Одноразовый стенд T4, T5 (TEST_T5=1) или T6 (TEST_T6=1). Запускать из корня репозитория."""
+"""Из корня проекта. T4 по умолчанию, либо TEST_T5, TEST_T6, TEST_RATE или TEST_PROFILE = 1."""
 import os
 import socket
 import subprocess
@@ -46,7 +46,8 @@ def run():
         else:
             raise RuntimeError("PostgreSQL не готов")
         env.update(NATS_URL=f"nats://127.0.0.1:{port(js, 4222)}", T4_SERVER=name, T5_PG=name + "-pg")
-        t6 = env.get("TEST_T6") == "1"
+        profile = env.get("TEST_PROFILE") == "1"
+        t6 = env.get("TEST_T6") == "1" or profile
         if t6:
             storage_js = start("-storage-js", "-p", "127.0.0.1::4222", NATS)
             env["T6_STORAGE_NATS"] = f"nats://127.0.0.1:{port(storage_js, 4222)}"
@@ -83,7 +84,10 @@ def run():
         subprocess.run(["cargo", "run", "--locked", "-p", "messaging", "--example", "nats-streams"],
                        check=True, env=env)
         test = "history::history" if os.environ.get("TEST_T5") == "1" else "synthetic_load"
-        if env.get("TEST_RATE") == "1":
+        if profile:
+            test = "history::attachments::profile"
+            env["TELEGRAM_RPC_INTERVAL_SECONDS"] = "3"
+        elif env.get("TEST_RATE") == "1":
             test = "history::pacing_checkpoint"
         elif t6:
             test = "history::attachments::s9"

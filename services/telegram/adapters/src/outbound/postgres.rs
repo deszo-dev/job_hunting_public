@@ -1,5 +1,6 @@
 //! Одно соединение на цикл. Потеря соединения владельца прерывает работу,
 //! следующий экземпляр восстанавливает снимок под той же блокировкой.
+use super::metrics::Stage;
 use super::resolution_cache;
 use chrono::{DateTime, Utc};
 use diesel::{
@@ -11,7 +12,7 @@ use diesel::{
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use telegram_application::{
     Error,
-    load::{CachedLookup, LookupOrigin, PendingFile},
+    load::{CachedLookup, LookupOrigin, PendingFile, WaitReason},
     registry::LookupResult,
 };
 use telegram_domain::{
@@ -94,6 +95,7 @@ impl Store {
     // Используем одни часы и при назначении срока, и при проверке.
     // Более короткая пауза не должна отменить уже действующее ограничение.
     pub async fn defer_account(&mut self, seconds: Option<u32>) -> Result<(), Error> {
+        let _timer = Stage::Postgres.start();
         let n = sql_query(
             "UPDATE telegram_account SET retry_not_before =
                 GREATEST(retry_not_before, COALESCE(clock_timestamp() + make_interval(secs => $1), 'infinity'::timestamptz))
@@ -108,17 +110,23 @@ impl Store {
 
     /// Резервируем слот до вызова Telegram. Используем часы БД, поэтому
     /// перезапуск не ускоряет очередь и не сокращает серверную паузу.
-    pub async fn try_begin_telegram_rpc(&mut self, interval_seconds: u32) -> Result<bool, Error> {
+    pub async fn try_begin_telegram_rpc(
+        &mut self,
+        interval_seconds: u32,
+    ) -> Result<Option<WaitReason>, Error> {
+        let _timer = Stage::Postgres.start();
         #[derive(QueryableByName)]
         struct Claim {
             #[diesel(sql_type=Bool)]
             claimed: bool,
             #[diesel(sql_type=Bool)]
             present: bool,
+            #[diesel(sql_type=Bool)]
+            flood: bool,
         }
         let claim = sql_query(
             "WITH locked AS MATERIALIZED (
-                 SELECT singleton FROM telegram_account WHERE singleton FOR UPDATE
+                 SELECT retry_not_before FROM telegram_account WHERE singleton FOR UPDATE
              ), stamp AS MATERIALIZED (SELECT clock_timestamp() AS t FROM locked),
              claimed AS (
                 UPDATE telegram_account
@@ -128,16 +136,21 @@ impl Store {
                 RETURNING 1
              )
              SELECT EXISTS(SELECT 1 FROM claimed) AS claimed,
-                 EXISTS(SELECT 1 FROM locked) AS present",
+                 EXISTS(SELECT 1 FROM locked) AS present,
+                 EXISTS(SELECT 1 FROM locked, stamp WHERE locked.retry_not_before > stamp.t) AS flood",
         )
         .bind::<Double, _>(f64::from(interval_seconds))
         .get_result::<Claim>(&mut self.0)
         .await
         .map_err(|_| Error::Storage)?;
-        if claim.present {
-            Ok(claim.claimed)
-        } else {
+        if !claim.present {
             Err(Error::Storage)
+        } else if claim.claimed {
+            Ok(None)
+        } else if claim.flood {
+            Ok(Some(WaitReason::Flood))
+        } else {
+            Ok(Some(WaitReason::Pacing))
         }
     }
 
@@ -146,6 +159,7 @@ impl Store {
         version: &str,
         target: &AddressTarget,
     ) -> Result<Option<CachedLookup>, Error> {
+        let _timer = Stage::Postgres.start();
         #[derive(QueryableByName)]
         struct Cached {
             #[diesel(sql_type=Text)]
@@ -190,6 +204,7 @@ impl Store {
         result: &LookupResult,
         origin: LookupOrigin,
     ) -> Result<(), Error> {
+        let _timer = Stage::Postgres.start();
         let expected = origin.expected().map(ChannelId::as_i64);
         let observed = match result {
             LookupResult::Channel(channel) => Some(channel.channel_id.as_i64()),
@@ -268,6 +283,7 @@ impl Store {
     }
 
     pub async fn confirm(&mut self, row: &Row) -> Result<(), Error> {
+        let _timer = Stage::Postgres.start();
         let n = sql_query(
             "UPDATE telegram_load SET published_revision=revision
             WHERE operation_id=$1 AND revision=$2 AND message_id=$3",
@@ -286,6 +302,7 @@ impl Store {
         owner: Uuid,
         document: i64,
     ) -> Result<Option<FileRecord>, Error> {
+        let _timer = Stage::Postgres.start();
         sql_query(
             "SELECT pending_confirmation FROM telegram_attachment
              WHERE original_id=$1 AND document_id=$2",
@@ -302,6 +319,7 @@ impl Store {
         &mut self,
         source: ChannelId,
     ) -> Result<Vec<PendingFile>, Error> {
+        let _timer = Stage::Postgres.start();
         #[derive(QueryableByName)]
         struct Key {
             #[diesel(sql_type=Text)]
@@ -337,6 +355,7 @@ impl Store {
         document: i64,
         accepted: bool,
     ) -> Result<(), Error> {
+        let _timer = Stage::Postgres.start();
         let sql = if accepted {
             "UPDATE telegram_attachment SET source_id=NULL, message_id=NULL, pending_confirmation=NULL
              WHERE original_id=$1 AND document_id=$2"
@@ -359,6 +378,7 @@ impl Store {
         origin: (ChannelId, i32),
         pending: Vec<u8>,
     ) -> Result<(), Error> {
+        let _timer = Stage::Postgres.start();
         // Единственный исполнитель держит сессионную блокировку.
         sql_query(
             "INSERT INTO telegram_attachment(original_id, document_id, pending_confirmation, source_id, message_id)
@@ -376,6 +396,7 @@ impl Store {
     }
 
     pub async fn position(&mut self, id: ChannelId) -> Result<Option<Position>, Error> {
+        let _timer = Stage::Postgres.start();
         #[derive(QueryableByName)]
         struct State {
             #[diesel(sql_type=Nullable<Integer>)]
@@ -400,6 +421,7 @@ impl Store {
 
     // Нельзя затереть неподтверждённую ревизию или переписать терминальную.
     pub async fn advance(&mut self, row: &Row, r: Record) -> Result<(), Error> {
+        let _timer = Stage::Postgres.start();
         #[derive(QueryableByName)]
         struct Change {
             #[diesel(sql_type=BigInt)]
