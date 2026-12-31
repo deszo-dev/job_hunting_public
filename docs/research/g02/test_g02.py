@@ -446,6 +446,528 @@ class VerificationGateAndHandoffTests(unittest.TestCase):
         self.assertEqual(f3["provenance"]["original_sha256"], rec["text_sha256"])
 
 
+def _accept_verdict(fact_id: str) -> dict:
+    return {
+        "fact_id": fact_id,
+        "entailed_by_evidence": True,
+        "has_ungrounded_inference": False,
+        "structure_valid": True,
+        "modality_valid": True,
+        "scope_valid": True,
+        "offer_mixing": False,
+        "verdict": "accept",
+        "reason_code": "ok",
+    }
+
+
+def _reject_verdict(fact_id: str, reason: str = "not_entailed") -> dict:
+    return {
+        "fact_id": fact_id,
+        "entailed_by_evidence": False,
+        "has_ungrounded_inference": False,
+        "structure_valid": False,
+        "modality_valid": True,
+        "scope_valid": True,
+        "offer_mixing": False,
+        "verdict": "reject",
+        "reason_code": reason,
+    }
+
+
+class FailClosedGateRegressionTests(unittest.TestCase):
+    def test_blocker1_invalid_excerpt_boundary_rejects_facts_and_blocks_handoff(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK1", "Rust or Python.")
+        p1 = {
+            "pii_incident": False,
+            "shared_context_spans": [],
+            "non_offer_reason": None,
+            "offers": [
+                {
+                    "offer_id": "O1",
+                    "offer_type": "vacancy",
+                    "ambiguity_reason": None,
+                    "boundary_mode": "excerpt_range",
+                    "start_quote": "missing anchor",
+                    "end_quote": "Python.",
+                    "evidence_spans": [],
+                }
+            ],
+        }
+        p2 = {"O1": make_pass2("O1", [make_fact("F1", "Python", "Python")])}
+        l1 = verify_layer1(rec, p1, p2, schemas)
+        self.assertFalse(l1["offers"][0]["boundary_valid"])
+        verdicts = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1")],
+                "logic_verdicts": [],
+                "summary_notes": "ok",
+            }
+        }
+        final = apply_verification_gate(l1, verdicts, schemas)
+        off = final["offers"][0]
+        self.assertFalse(off["boundary_valid"])
+        self.assertEqual(off["accepted_facts"], [])
+        self.assertEqual(off["unresolved_facts"], [])
+        self.assertEqual(len(off["rejected_facts"]), 1)
+        handoff = export_g03_handoff(final)
+        self.assertEqual(handoff["offers"], [])
+        self.assertEqual(handoff["facts"], [])
+        self.assertEqual(handoff["dropped_rejected_fact_count"], 1)
+
+    def test_blocker2_verifier_offer_id_mismatch_and_invalid_offer_type_blocked(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK2", "Rust or Python.")
+        p1 = make_pass1_single()
+        p2 = {"O1": make_pass2("O1", [make_fact("F1", "Python", "Python")])}
+        l1 = verify_layer1(rec, p1, p2, schemas)
+
+        cases = [
+            ("oid_mismatch", {"offer_id": "O999", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}),
+            ("offer_type_invalid", {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": False, "offer_reason_code": "type_mismatch", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}),
+            ("schema_invalid", {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [{**_accept_verdict("F1"), "verdict": "maybe"}], "logic_verdicts": [], "summary_notes": "ok"}),
+        ]
+        for label, ver in cases:
+            with self.subTest(case=label):
+                final = apply_verification_gate(l1, {"O1": ver}, schemas)
+                off = final["offers"][0]
+                self.assertEqual(off["accepted_facts"], [])
+                self.assertFalse(off["verifier_meta"]["offer_gate_passed"])
+                handoff = export_g03_handoff(final)
+                self.assertEqual(handoff["offers"], [])
+                self.assertEqual(handoff["facts"], [])
+                self.assertEqual(handoff["dropped_rejected_fact_count"], 1)
+
+    def test_blocker3_rejected_or_sibling_moves_survivor_to_unresolved_without_rejected_refs(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK3", "Rust or Python.")
+        p1 = make_pass1_single()
+        p2 = {
+            "O1": make_pass2(
+                "O1",
+                [
+                    make_fact("F1", "Rust", "Rust", alternatives=["Rust", "Python"]),
+                    make_fact("F2", "Python", "Python", alternatives=["Rust", "Python"]),
+                ],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L1"],
+            )
+        }
+        l1 = verify_layer1(rec, p1, p2, schemas)
+
+        ver_rej = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_reject_verdict("F1", "not_entailed"), _accept_verdict("F2")],
+                "logic_verdicts": [{"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        final_rej = apply_verification_gate(l1, ver_rej, schemas)
+        off = final_rej["offers"][0]
+        self.assertEqual(off["accepted_facts"], [])
+        self.assertEqual([f["fact_id"] for f in off["rejected_facts"]], ["F1"])
+        self.assertEqual([f["fact_id"] for f in off["unresolved_facts"]], ["F2"])
+        self.assertIn("broken_logic_expression_rejected_sibling", off["unresolved_facts"][0]["unresolved_reason"])
+        self.assertEqual(off["logic_trees"][0]["verification_status"], "rejected")
+
+        handoff = export_g03_handoff(final_rej)
+        self.assertEqual(handoff["logic_trees"], [])
+        self.assertEqual(len(handoff["facts"]), 1)
+        f2_out = handoff["facts"][0]
+        self.assertEqual(f2_out["fact_id"], "F2")
+        self.assertEqual(f2_out["verification_status"], "unresolved")
+        self.assertIsNone(f2_out["logic_tree"])
+        self.assertNotIn('"F1"', json.dumps(handoff))
+
+        # Unresolved sibling must also pull accepted sibling into unresolved
+        ver_unr = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [
+                    {**_accept_verdict("F1"), "structure_valid": False, "verdict": "mark_unresolved", "reason_code": "ambiguous_or"},
+                    _accept_verdict("F2"),
+                ],
+                "logic_verdicts": [{"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        final_unr = apply_verification_gate(l1, ver_unr, schemas)
+        off_u = final_unr["offers"][0]
+        self.assertEqual(off_u["accepted_facts"], [])
+        self.assertEqual(sorted(f["fact_id"] for f in off_u["unresolved_facts"]), ["F1", "F2"])
+        self.assertEqual(off_u["logic_trees"][0]["verification_status"], "unresolved")
+        h_unr = export_g03_handoff(final_unr)
+        self.assertEqual(len(h_unr["logic_trees"]), 1)
+        self.assertEqual(h_unr["logic_trees"][0]["tree"]["verification_status"], "unresolved")
+
+    def test_blocker4_dangling_dag_root_marks_fact_unresolved_no_dangling_refs(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-BLK4", "Rust or Python.")
+        p1 = make_pass1_single()
+        p2 = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust")],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "missing"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L1"],
+            )
+        }
+        l1 = verify_layer1(rec, p1, p2, schemas)
+        self.assertIn("dangling_node_ref:missing", l1["offers"][0]["logic_errors"])
+        verdicts = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1")],
+                "logic_verdicts": [],
+                "summary_notes": "ok",
+            }
+        }
+        final = apply_verification_gate(l1, verdicts, schemas)
+        off = final["offers"][0]
+        self.assertEqual(off["accepted_facts"], [])
+        self.assertEqual([f["fact_id"] for f in off["unresolved_facts"]], ["F1"])
+        self.assertIn("broken_logic_dag", off["unresolved_facts"][0]["unresolved_reason"])
+        handoff = export_g03_handoff(final)
+        self.assertEqual(handoff["logic_trees"], [])
+        self.assertEqual(len(handoff["facts"]), 1)
+        self.assertEqual(handoff["facts"][0]["verification_status"], "unresolved")
+        self.assertIsNone(handoff["facts"][0]["logic_tree"])
+
+        # Unattributed ghost root must also block flat acceptance
+        p2_ghost = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust")],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L_ghost"],
+            )
+        }
+        l1_g = verify_layer1(rec, p1, p2_ghost, schemas)
+        final_g = apply_verification_gate(l1_g, verdicts, schemas)
+        self.assertEqual(final_g["offers"][0]["accepted_facts"], [])
+        self.assertEqual([f["fact_id"] for f in final_g["offers"][0]["unresolved_facts"]], ["F1"])
+        self.assertIn("unattributed_logic_dag_error", final_g["offers"][0]["unresolved_facts"][0]["unresolved_reason"])
+
+    def test_hash_mismatch_and_schema_format_errors_fail_closed(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec_bad_sha = {**make_rec("T-SHA", "Rust."), "text_sha256": "0" * 64}
+        p1 = make_pass1_single()
+        p2 = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust")])}
+        ver = {"O1": {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}}
+
+        l1_sha = verify_layer1(rec_bad_sha, p1, p2, schemas)
+        self.assertFalse(l1_sha["format_valid"])
+        final_sha = apply_verification_gate(l1_sha, ver, schemas)
+        self.assertEqual(final_sha["offers"][0]["accepted_facts"], [])
+        h_sha = export_g03_handoff(final_sha)
+        self.assertEqual(h_sha["offers"], [])
+        self.assertEqual(h_sha["facts"], [])
+
+        rec = make_rec("T-FMT", "Rust.")
+        p1_bad = make_pass1_single(offer_type="invalid_type")
+        l1_p1 = verify_layer1(rec, p1_bad, p2, schemas)
+        final_p1 = apply_verification_gate(l1_p1, ver, schemas)
+        self.assertEqual(final_p1["offers"][0]["accepted_facts"], [])
+        self.assertEqual(export_g03_handoff(final_p1)["offers"], [])
+
+        p2_bad_oid = {"O1": make_pass2("O999", [make_fact("F1", "Rust", "Rust")])}
+        l1_p2 = verify_layer1(rec, p1, p2_bad_oid, schemas)
+        final_p2 = apply_verification_gate(l1_p2, ver, schemas)
+        self.assertEqual(final_p2["offers"][0]["accepted_facts"], [])
+        self.assertEqual(export_g03_handoff(final_p2)["offers"], [])
+
+    def test_duplicate_ids_in_pass1_pass2_and_verifier_fail_closed(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-DUP", "Rust or Python.")
+        ver_ok = {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}
+
+        # Duplicate offer_id in Pass 1
+        p1_dup = {
+            "pii_incident": False,
+            "shared_context_spans": [],
+            "non_offer_reason": None,
+            "offers": [
+                {"offer_id": "O1", "offer_type": "vacancy", "ambiguity_reason": None, "boundary_mode": "full_document", "start_quote": None, "end_quote": None, "evidence_spans": []},
+                {"offer_id": "O1", "offer_type": "vacancy", "ambiguity_reason": None, "boundary_mode": "full_document", "start_quote": None, "end_quote": None, "evidence_spans": []},
+            ],
+        }
+        p2_one = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust")])}
+        l1_do = verify_layer1(rec, p1_dup, p2_one, schemas)
+        self.assertTrue(all(not o["boundary_valid"] for o in l1_do["offers"]))
+        final_do = apply_verification_gate(l1_do, {"O1": ver_ok}, schemas)
+        self.assertEqual(export_g03_handoff(final_do)["offers"], [])
+
+        # Duplicate fact_id in Pass 2
+        p1 = make_pass1_single()
+        p2_df = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust"), make_fact("F1", "Python", "Python")])}
+        l1_df = verify_layer1(rec, p1, p2_df, schemas)
+        final_df = apply_verification_gate(l1_df, {"O1": ver_ok}, schemas)
+        self.assertEqual(final_df["offers"][0]["accepted_facts"], [])
+        self.assertEqual(len(final_df["offers"][0]["rejected_facts"]), 2)
+        self.assertTrue(all("duplicate_fact_id" in f["rejection_reasons"] for f in final_df["offers"][0]["rejected_facts"]))
+
+        # Duplicate fact_id in verifier fact_verdicts (reject then accept)
+        l1_ok = verify_layer1(rec, p1, p2_one, schemas)
+        ver_dup_fv = {**ver_ok, "fact_verdicts": [_reject_verdict("F1"), _accept_verdict("F1")]}
+        final_dvf = apply_verification_gate(l1_ok, {"O1": ver_dup_fv}, schemas)
+        self.assertEqual(final_dvf["offers"][0]["accepted_facts"], [])
+        self.assertIn("duplicate_verifier_fact_id", final_dvf["offers"][0]["rejected_facts"][0]["rejection_reasons"])
+
+        # Duplicate root_id in verifier logic_verdicts (reject then accept)
+        p2_tree = {
+            "O1": make_pass2(
+                "O1",
+                [make_fact("F1", "Rust", "Rust"), make_fact("F2", "Python", "Python")],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L1"],
+            )
+        }
+        l1_tree = verify_layer1(rec, p1, p2_tree, schemas)
+        ver_dup_lv = {
+            "offer_id": "O1",
+            "is_false_offer": False,
+            "offer_type_valid": True,
+            "offer_reason_code": "ok",
+            "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2")],
+            "logic_verdicts": [
+                {"root_id": "L1", "structure_valid": False, "no_flattening": False, "scope_valid": True, "verdict": "reject", "reason_code": "bad_tree"},
+                {"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"},
+            ],
+            "summary_notes": "ok",
+        }
+        final_dvl = apply_verification_gate(l1_tree, {"O1": ver_dup_lv}, schemas)
+        self.assertEqual(final_dvl["offers"][0]["accepted_facts"], [])
+        self.assertEqual(final_dvl["offers"][0]["logic_trees"][0]["verification_status"], "rejected")
+
+    def test_valid_unchanged_offer_and_nested_tree_passes_end_to_end(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, validate_schema, verify_layer1
+
+        schemas = load_schemas()
+        text = "Если есть дежурства, нужен Grafana или Prometheus и Alertmanager."
+        rec = make_rec("T-OK-TREE", text)
+        p1 = make_pass1_single()
+        cond_ev = [make_span("Если есть дежурства", 0, "condition_header")]
+        p2 = {
+            "O1": make_pass2(
+                "O1",
+                [
+                    make_fact("F1", "Grafana", "Grafana", scope_type="conditional", scope_label="дежурства", scope_evidence=cond_ev),
+                    make_fact("F2", "Prometheus", "Prometheus", scope_type="conditional", scope_label="дежурства", scope_evidence=cond_ev),
+                    make_fact("F3", "Alertmanager", "Alertmanager", scope_type="conditional", scope_label="дежурства", scope_evidence=cond_ev),
+                ],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R3", "op": "ref", "fact_id": "F3", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "A1", "op": "and", "fact_id": None, "child_ids": ["R2", "R3"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "O1_OR", "op": "or", "fact_id": None, "child_ids": ["R1", "A1"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "I1", "op": "if", "fact_id": None, "child_ids": ["O1_OR"], "condition_fact_id": None, "condition_text": "есть дежурства", "condition_evidence": cond_ev, "negation_kind": None, "reason": None},
+                ],
+                roots=["I1"],
+            )
+        }
+        l1 = verify_layer1(rec, p1, p2, schemas)
+        ver = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2"), _accept_verdict("F3")],
+                "logic_verdicts": [{"root_id": "I1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        final = apply_verification_gate(l1, ver, schemas)
+        self.assertTrue(final["format_valid"], final["format_errors"])
+        self.assertEqual([f["fact_id"] for f in final["offers"][0]["accepted_facts"]], ["F1", "F2", "F3"])
+        self.assertEqual(final["offers"][0]["unresolved_facts"], [])
+        self.assertEqual(final["offers"][0]["rejected_facts"], [])
+        handoff = export_g03_handoff(final, extractor_version="g02-cand-c-v2.1")
+        self.assertEqual(validate_schema(handoff, schemas["g03_handoff_v2_schema"]), [])
+        self.assertEqual(len(handoff["offers"]), 1)
+        self.assertEqual(len(handoff["facts"]), 3)
+        self.assertEqual(handoff["unresolved_fact_count"], 0)
+        self.assertEqual(handoff["dropped_rejected_fact_count"], 0)
+        self.assertEqual(len(handoff["logic_trees"]), 1)
+        self.assertEqual(handoff["logic_trees"][0]["tree"]["op"], "if")
+        self.assertEqual(handoff["facts"][0]["logic_tree"]["op"], "if")
+
+    def test_legacy_v2_0_layer1_artifact_not_silently_upgraded_by_apply_verification_gate(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-LEG-L1", "Rust.")
+        p1 = make_pass1_single()
+        p2 = {"O1": make_pass2("O1", [make_fact("F1", "Rust", "Rust")])}
+        l1 = verify_layer1(rec, p1, p2, schemas)
+        ver = {"O1": {"offer_id": "O1", "is_false_offer": False, "offer_type_valid": True, "offer_reason_code": "ok", "fact_verdicts": [_accept_verdict("F1")], "logic_verdicts": [], "summary_notes": "ok"}}
+
+        # Simulate legacy v2.0 Layer-1 artifacts (missing gate_version or old version / missing document_valid)
+        for label, mut in (
+            ("missing_gate_version", lambda d: (d.pop("gate_version", None), d.pop("document_valid", None))),
+            ("old_gate_version", lambda d: d.__setitem__("gate_version", "g02-gate-v2.0")),
+            ("missing_document_valid", lambda d: d.pop("document_valid", None)),
+        ):
+            with self.subTest(case=label):
+                legacy_l1 = json.loads(json.dumps(l1))
+                mut(legacy_l1)
+                final = apply_verification_gate(legacy_l1, ver, schemas)
+                self.assertFalse(final["document_valid"])
+                self.assertFalse(final["format_valid"])
+                self.assertIn("legacy_or_incompatible_layer1_gate_version", final["document_errors"])
+                self.assertEqual(final["offers"][0]["accepted_facts"], [])
+                self.assertEqual(final["offers"][0]["unresolved_facts"], [])
+                self.assertFalse(final["offers"][0]["verifier_meta"]["offer_gate_passed"])
+                handoff = export_g03_handoff(final)
+                self.assertEqual(handoff["offers"], [])
+                self.assertEqual(handoff["facts"], [])
+
+    def test_legacy_and_incomplete_verified_artifacts_rejected_by_handoff_and_cli(self) -> None:
+        from gate import apply_verification_gate, export_g03_handoff, load_schemas, verify_layer1
+
+        schemas = load_schemas()
+        rec = make_rec("T-LEG-VER", "Rust or Python.")
+        p1 = make_pass1_single()
+        p2 = {
+            "O1": make_pass2(
+                "O1",
+                [
+                    make_fact("F1", "Rust", "Rust", alternatives=["Rust", "Python"]),
+                    make_fact("F2", "Python", "Python", alternatives=["Rust", "Python"]),
+                ],
+                logic_nodes=[
+                    {"node_id": "R1", "op": "ref", "fact_id": "F1", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "R2", "op": "ref", "fact_id": "F2", "child_ids": [], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                    {"node_id": "L1", "op": "or", "fact_id": None, "child_ids": ["R1", "R2"], "condition_fact_id": None, "condition_text": None, "condition_evidence": [], "negation_kind": None, "reason": None},
+                ],
+                roots=["L1"],
+            )
+        }
+        l1 = verify_layer1(rec, p1, p2, schemas)
+        ver = {
+            "O1": {
+                "offer_id": "O1",
+                "is_false_offer": False,
+                "offer_type_valid": True,
+                "offer_reason_code": "ok",
+                "fact_verdicts": [_accept_verdict("F1"), _accept_verdict("F2")],
+                "logic_verdicts": [{"root_id": "L1", "structure_valid": True, "no_flattening": True, "scope_valid": True, "verdict": "accept", "reason_code": "ok"}],
+                "summary_notes": "ok",
+            }
+        }
+        valid_v21 = apply_verification_gate(l1, ver, schemas)
+
+        # Case A: legacy v2.0 verified artifact (no gate_version, no document_valid, no offer_gate_passed)
+        legacy_v20 = json.loads(json.dumps(valid_v21))
+        legacy_v20.pop("gate_version", None)
+        legacy_v20.pop("document_valid", None)
+        legacy_v20["offers"][0]["verifier_meta"].pop("offer_gate_passed", None)
+        with self.assertRaises(ValueError):
+            export_g03_handoff(legacy_v20)
+
+        with TemporaryDirectory() as tmp:
+            leg_path = Path(tmp) / "legacy.verified.json"
+            out_path = Path(tmp) / "legacy.handoff.json"
+            leg_path.write_text(json.dumps(legacy_v20, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HERE / "gate.py"), "handoff", "--verified", str(leg_path), "--output", str(out_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(out_path.exists())
+            payload = json.loads(proc.stdout)
+            self.assertFalse(payload["ok"])
+
+        # Case B: missing explicit offer_gate_passed or pass2_invalid
+        missing_ogp = json.loads(json.dumps(valid_v21))
+        missing_ogp["offers"][0]["verifier_meta"].pop("offer_gate_passed", None)
+        with self.assertRaises(ValueError):
+            export_g03_handoff(missing_ogp)
+
+        missing_p2 = json.loads(json.dumps(valid_v21))
+        missing_p2["offers"][0].pop("pass2_invalid", None)
+        with self.assertRaises(ValueError):
+            export_g03_handoff(missing_p2)
+
+        # Case C1: legacy v2.0 artifact with rejected OR tree + accepted survivor
+        legacy_rej_tree = json.loads(json.dumps(legacy_v20))
+        legacy_rej_tree["offers"][0]["logic_trees"][0]["verification_status"] = "rejected"
+        f1 = legacy_rej_tree["offers"][0]["accepted_facts"].pop(0)
+        legacy_rej_tree["offers"][0]["rejected_facts"].append(f1)
+        with self.assertRaises(ValueError):
+            export_g03_handoff(legacy_rej_tree)
+
+        # Case C2: tampered v2.1 artifact with rejected/invalid OR tree + accepted survivor
+        tampered_v21 = json.loads(json.dumps(valid_v21))
+        tampered_v21["offers"][0]["logic_trees"][0]["verification_status"] = "rejected"
+        f1_t = tampered_v21["offers"][0]["accepted_facts"].pop(0)
+        tampered_v21["offers"][0]["rejected_facts"].append(f1_t)
+        with self.assertRaises(ValueError):
+            export_g03_handoff(tampered_v21)
+
+        with TemporaryDirectory() as tmp:
+            tamp_path = Path(tmp) / "tampered.verified.json"
+            out_path = Path(tmp) / "tampered.handoff.json"
+            tamp_path.write_text(json.dumps(tampered_v21, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HERE / "gate.py"), "handoff", "--verified", str(tamp_path), "--output", str(out_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(out_path.exists())
+            self.assertFalse(json.loads(proc.stdout)["ok"])
+
+        # Case C3: tampered v2.1 artifact with unresolved OR tree + accepted survivor
+        tampered_unr = json.loads(json.dumps(valid_v21))
+        tampered_unr["offers"][0]["logic_trees"][0]["verification_status"] = "unresolved"
+        with self.assertRaises(ValueError):
+            export_g03_handoff(tampered_unr)
+
+
 class MetricsAndPrivacyTests(unittest.TestCase):
     def test_synthetic_controls_files_integrity(self) -> None:
         jsonl = HERE / "synthetic_controls_v2.jsonl"
@@ -501,14 +1023,17 @@ class MetricsAndPrivacyTests(unittest.TestCase):
             fake_email = "person" + "@" + "example-real.org"
             fake_phone = "+7 " + "(999) " + "123-45-67"
             fake_tg = "https://" + "t.me" + "/somechannel"
-            (root / "leak.md").write_text(f"{win_path}\n{fake_email}\n{fake_phone}\n{fake_tg}\n", encoding="utf-8")
-            (root / "clean_url.md").write_text("https://github.com/deszo-dev/job_hunting_public/issues/13\n", encoding="utf-8")
+            fake_dev_1 = "HH" + "-001"
+            fake_dev_2 = "TG" + "-026"
+            (root / "leak.md").write_text(f"{win_path}\n{fake_email}\n{fake_phone}\n{fake_tg}\n{fake_dev_1}\n{fake_dev_2}\n", encoding="utf-8")
+            (root / "clean_url.md").write_text("https://github.com/deszo-dev/job_hunting_public/issues/13\nCTL-01 SYN-01\n", encoding="utf-8")
             findings = scan_directory(root)
             kinds = {f["kind"] for f in findings}
             self.assertIn("local_path", kinds)
             self.assertIn("email", kinds)
             self.assertIn("phone", kinds)
             self.assertIn("telegram_url", kinds)
+            self.assertIn("real_dev_id", kinds)
             self.assertFalse(any(f["file"] == "clean_url.md" for f in findings))
 
         with TemporaryDirectory() as tmp:

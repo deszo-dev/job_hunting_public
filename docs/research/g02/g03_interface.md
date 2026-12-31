@@ -70,13 +70,26 @@
 - `export_g03_handoff` не включает сырой текст документов и сырые цитаты — проверка `quote_sha256` и диапазонов выполняется локально в разрешённой среде при наличии доступа к представлению.
 - Если тело оригинала изменилось или удалено (как отмечено в аудите G-03 для `Original Storage`), пересверка старого диапазона по новому телу запрещена.
 
+## Fail-closed гарантии шлюза (`g02-gate-v2.1`)
+
+При передаче из `gate.py` (`GATE_VERSION = "g02-gate-v2.1"`, `SCHEMA_VERSION = "g02-v2.0"`):
+
+- **Строгая проверка версии и полноты артефакта (без fail-open default):**
+  - `apply_verification_gate` принимает только Layer-1 артефакт с `gate_version == "g02-gate-v2.1"`, `mode == "layer1_only"` и явным булевым `document_valid`; старый `v2.0` или несовместимый артефакт не повышается до `v2.1` тихо — выставляется `legacy_or_incompatible_layer1_gate_version`, все факты/деревья блокируются.
+  - `export_g03_handoff` и CLI `gate.py handoff` требуют `gate_version == "g02-gate-v2.1"`, `mode == "layer1_and_layer2_gated"`, явные булевы `document_valid`, `boundary_valid`, `pass2_invalid`, `verifier_meta.{present, is_false_offer, offer_type_valid, offer_gate_passed}`, а также отсутствие `accepted`-фактов в `rejected`, `unresolved` или невалидных деревьях. Устаревшие `v2.0`, неполные или подменённые артефакты отклоняются с `ValueError` (CLI завершается с кодом `1` и не создаёт выходной файл).
+- Документ с ошибкой `input_text_sha256_mismatch` или ошибкой схемы Pass 1 возвращает пустые `offers`, `facts`, `logic_trees` и учитывает все факты в `dropped_rejected_fact_count`.
+- Оффер с `boundary_valid=false`, пустыми `boundary_intervals`, ошибкой схемы/несовпадением `offer_id` в Pass 2 или verifier, отсутствующим verifier, `is_false_offer=true`, `offer_type_valid=false`, `offer_gate_passed=false` или дублями `offer_id` полностью исключается из handoff (все его факты попадают в `dropped_rejected_fact_count`).
+- Дубли `fact_id` в Pass 2 и дубли `fact_id`/`root_id` в verifier не принимаются (`duplicate_fact_id`, `duplicate_verifier_fact_id`, `duplicate_verifier_logic_root_id`).
+- При отклонении любого факта в `logic_tree` дерево помечается `rejected` и полностью исключается из верхнеуровневого `logic_trees` и вложенного `facts[].logic_tree`; выжившие участники дерева переводятся из `accepted` в `unresolved` (`broken_logic_expression_rejected_sibling`), чтобы не превращать оставшуюся альтернативу в безусловное требование и не протаскивать ссылки на отклонённые факты.
+- При ошибке компиляции DAG (`dangling_node_ref`, цикл, неверная арность, неразрешённый `condition_evidence`) все достижимые из сломанного корня факты получают статус `unresolved` (`broken_logic_dag`); при неатрибутируемой ошибке корня (`unattributed_logic_dag_error`) блокируется плоский `accepted` для всех фактов оффера.
+
 ## Локальная проверка и экспорт
 
 ```sh
 python docs/research/g02/gate.py handoff \
   --verified <path-to-verified-v2.json> \
   --output <path-to-g03-handoff.json> \
-  --extractor-version g02-cand-c-v2.0
+  --extractor-version g02-cand-c-v2.1
 ```
 
 CLI проверяет результат по `g03_handoff_v2_schema` и печатает только агрегированные счётчики (без текста и цитат).

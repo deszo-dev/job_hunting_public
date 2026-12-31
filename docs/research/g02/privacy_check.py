@@ -18,6 +18,7 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("phone", re.compile(r"(?<!\d)(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}(?!\d)")),
     ("telegram_url", re.compile(r"(?:https?://)?(?:t\.me|telegram\.me)/[A-Za-z0-9_+/-]+", re.IGNORECASE)),
     ("hh_url", re.compile(r"(?:https?://)?(?:[a-z]+\.)?hh\.ru/vacancy/\d+", re.IGNORECASE)),
+    ("real_dev_id", re.compile(r"\b(?:HH|TG)-\d{3}\b")),
     ("secret_token", re.compile(r"\b(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})\b")),
 ]
 

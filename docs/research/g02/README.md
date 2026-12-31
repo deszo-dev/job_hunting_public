@@ -4,11 +4,12 @@
 [Стратегия](../../strategy.md) ·
 [Интерфейс к G-03](g03_interface.md) ·
 [Схема `schema_v2.json`](schema_v2.json) ·
-[Обезличенные агрегаты `results_summary.json`](results_summary.json)
+[Исторические агрегаты `results_summary.json` (`g02-v2.0`)](results_summary.json) ·
+[Replay `replay_v2_1_summary.json` (`g02-gate-v2.1`)](replay_v2_1_summary.json)
 
 Исследовательский пилот сравнивает неизменный baseline G-02 (Variant A — один проход, Variant B — два прохода) с кандидатом **Variant C (`g02-v2.0`)**, который добавляет явное представление условий (`if`), альтернатив (`or`), конъюнкций (`and`), отрицаний (`not`), области действия (`scope`), модальности `not_required`/`unknown`, детерминированный шлюз Layer 1 (`gate.py`) и независимый семантический верификатор Layer 2.
 
-> **Статус готовности:** это исследовательский пилот, **не готовый к production**. Производственные сервисы, контракты `contracts/*.proto`, G-03 (#14) и G-04 (#15) не изменялись. Прежний замороженный holdout не читался и не использовался.
+> **Статус готовности:** это исследовательский пилот, **не готовый к production**. Производственные сервисы, контракты `contracts/*.proto`, G-03 (#14) и G-04 (#15) не изменялись. Прежний замороженный holdout не читался и не использовался. Таблицы ниже из `results_summary.json` относятся к историческому прогону **`g02-v2.0`** (коммит `e34371b`); исправление fail-closed шлюза **`g02-gate-v2.1`** и детерминированный replay без новых LLM вынесены в отдельный раздел.
 
 ## Архитектура сравнения
 
@@ -33,7 +34,9 @@
 
 Целостность неизменяемых локальных входов и baseline (315 файлов `input_manifest.json`) подтверждена по SHA-256 до и после экспериментов (`ok=315, bad=0, missing=0`). Все новые локальные выходы хранились вне Git-репозитория.
 
-## Результаты
+## Результаты (исторический прогон `g02-v2.0`, коммит `e34371b`)
+
+Значения этого раздела сохранены в [results_summary.json](results_summary.json) без ретроактивного перезаписывания. Эффект последующего fail-closed исправления `g02-gate-v2.1` зафиксирован отдельно ниже в [разделе replay](#исправление-fail-closed-шлюза-g02-gate-v21-и-детерминированный-replay).
 
 ### 1. Новые синтетические контроли `synthetic_controls_v2` (14 док., общий оценщик)
 
@@ -113,6 +116,31 @@
 - **Раздельные промпты оценки** (v1 для A/B, v2 для C на `dev_v1`) снижают строгость сравнения метрик L3, хотя L2 grounding в v2 был строже.
 - **Выборка `dev_v1` мала (30 документов)** и не включает новый независимый holdout; на 1 из 30 документов осталась 1 автоматическая пометка `auto_unresolved`.
 - **Надёжность `not_entailed = 0` не гарантирована**: даже в `accepted_only` осталось 7/1242 (0.56%) замечаний grounding (`missing_qualifier`: 4, `unsupported_statement`: 2, `wrong_modality`: 1).
+
+## Исправление fail-closed шлюза (`g02-gate-v2.1`) и детерминированный replay
+
+По результатам независимого ревью коммита `e34371b` в `gate.py` устранены четыре fail-closed блокера (без изменения `schema_v2.json` и исторического [results_summary.json](results_summary.json)):
+
+1. **Недействительные границы оффера (`boundary_valid=false`).** Раньше `allowed_scope or None` при пустых границах открывал проверку цитат на весь документ и допускал факты в `accepted`/`handoff`. В `g02-gate-v2.1` такие факты отклоняются на Layer 1/2 с `invalid_offer_boundary`, а сам оффер исключается из handoff.
+2. **Несоответствие ID, невалидный `offer_type`, ошибки схемы/хэша и дубли.** Ошибки `input_text_sha256_mismatch`, ошибки схем Pass 1/Pass 2/verifier, несовпадение `offer_id` в Pass 2 или verifier, `offer_type_valid=false`, а также дубли `offer_id`, `fact_id` и `root_id` теперь переводят затронутые факты/офферы в отклонённое состояние и блокируют их экспорт в G-03.
+3. **Разрушенные деревья условий и отклонённые/неразрешённые sibling-факты.** Итеративное fixpoint-распространение в `apply_verification_gate` гарантирует, что если любой факт в `logic_tree` отклонён (`rejected`), дерево помечается `rejected`, а выжившие альтернативы переводятся из `accepted` в `unresolved` (`broken_logic_expression_rejected_sibling`) без встроенного rejected-дерева и без ссылок на отклонённые факты в handoff. Аналогично `unresolved`-участник тянет остальных участников дерева в `unresolved`.
+4. **Ошибки компиляции DAG (`dangling_node_ref`, циклы, сломанные `condition_evidence`, ghost root).** `compile_logic_trees_detailed` помечает все достижимые из сломанного корня факты как `unresolved` (`broken_logic_dag`), а при неатрибутируемой ошибке корня (`unattributed_logic_dag_error`) блокирует плоский `accepted` для всех фактов оффера.
+5. **Строгая проверка `gate_version` и запрет fail-open default.** `apply_verification_gate` не повышает устаревшие/несовместимые Layer-1 артефакты (`legacy_or_incompatible_layer1_gate_version`). `export_g03_handoff` и CLI `gate.py handoff` требуют `gate_version == "g02-gate-v2.1"`, явные булевы флаги `document_valid`, `boundary_valid`, `pass2_invalid`, `verifier_meta.{present, is_false_offer, offer_type_valid, offer_gate_passed}` и отсутствие `accepted`-фактов в `rejected`/`unresolved`/невалидных деревьях; несовместимые или подменённые артефакты отклоняются (`ValueError`, код выхода `1` без создания выходного файла).
+
+Детерминированный replay (`llm_calls=0`, без holdout и без изменения архивных `runs/`) выполнен по сохранённым локальным выходам Candidate C ([replay_v2_1_summary.json](replay_v2_1_summary.json)):
+
+| Панель | Изменённые док. | Переходы фактов (`v2.0 → v2.1`) | Блокировка офферов | Handoff (ошибки схемы) |
+| --- | --- | --- | --- | --- |
+| `synthetic_controls_v2` (14 док.) | 0 | без изменений (`60 acc / 5 unres / 0 rej`, контроль **14/14, 62/62**) | 0 | 14 офф., 65 ф. (0 ошибок) |
+| `synthetic_frozen` (8 док.) | 1 (`SYN-03`) | `accepted → rejected`: **6** (`27 → 21 acc`, `0 → 6 rej`) | **2** (`offer_type_invalid`) | 5 офф., 21 ф., 6 отброшено (0 ошибок) |
+| `dev_v1` (30 док.) | 2 | `accepted → unresolved`: **8** (`1242 → 1234 acc`, `42 → 50 unres`, `1 rej`) | 0 | 23 офф., 1284 ф., 50 `unres`, 1 отброшен (0 ошибок) |
+
+Пересчитанные по сохранённым `v2.0` eval-файлам (**без нового прогона LLM**, только смена статусов фактов/офферов):
+- `dev_v1` (`accepted_only`): `strict_all` P=0.6929 / R=0.6732 / **F1=0.6829** (было `0.6855`, −0.26 п.п.), `strict_excl_extra` P=0.7976 / F1=0.7301, `not_entailed` 7/1234 (0.57%), `unsupported=0`.
+- `dev_v1` (`accepted+unresolved`): без изменений (`strict_all F1=0.6766`, `not_entailed` 8/1284 = 0.62%).
+- `synthetic_frozen` (`accepted_only` и `accepted+unresolved`): `strict_all` P=0.6667 / R=0.5185 / **F1=0.5833** (было `0.7037` из-за блокировки двух офферов `SYN-03`, которые сам verifier в `v2.0` пометил `offer_type_valid=false`), `not_entailed` 0/21 (0.00%).
+
+**Ограничение replay.** Метрики в `replay_v2_1_summary.json` отражают только детерминированное перераспределение статусов поверх архивных `v2.0` LLM-оценок — новая LLM-переоценка и новый независимый holdout не запускались.
 
 ## Вывод и следующий шаг
 

@@ -10,12 +10,14 @@ import copy
 import hashlib
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_SCHEMA_PATH = HERE / "schema_v2.json"
 SCHEMA_VERSION = "g02-v2.0"
+GATE_VERSION = "g02-gate-v2.1"
 
 
 def load_schemas(path: Path | None = None) -> dict[str, Any]:
@@ -303,16 +305,24 @@ def verify_layer1_pass1(
     """Validate Pass 1 offer segmentation and resolve UTF-8 boundaries."""
     raw = input_record["text"].encode("utf-8")
     actual_sha = sha256_hex(raw)
-    format_errors = validate_schema(pass1_output, pass1_schema)
+    schema_errors = validate_schema(pass1_output, pass1_schema)
+    format_errors = list(schema_errors)
+    document_errors: list[str] = []
+    if schema_errors:
+        document_errors.append("pass1_schema_invalid")
     expected_sha = input_record.get("text_sha256")
     if expected_sha and actual_sha != expected_sha:
         format_errors.append("input_text_sha256_mismatch")
+        document_errors.append("input_text_sha256_mismatch")
 
     result: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
+        "gate_version": GATE_VERSION,
         "input_id": input_record["id"],
         "input_text_sha256": actual_sha,
         "input_utf8_bytes": len(raw),
+        "document_valid": len(document_errors) == 0,
+        "document_errors": sorted(set(document_errors)),
         "format_valid": len(format_errors) == 0,
         "format_errors": format_errors,
         "pii_incident": bool(pass1_output.get("pii_incident", False)) if isinstance(pass1_output, dict) else False,
@@ -339,12 +349,20 @@ def verify_layer1_pass1(
     shared_intervals = merge_intervals(shared_intervals)
     result["shared_context_intervals"] = [list(x) for x in shared_intervals]
 
+    raw_offers = [o for o in (pass1_output.get("offers") or []) if isinstance(o, dict)]
+    oid_counts = Counter((o.get("offer_id") or f"O{idx + 1}") for idx, o in enumerate(raw_offers))
+    dup_oids = {oid for oid, cnt in oid_counts.items() if cnt > 1}
+    for oid in sorted(dup_oids):
+        result["format_errors"].append(f"duplicate_offer_id:{oid}")
+    if dup_oids:
+        result["format_valid"] = False
+
     offer_intervals_map: dict[str, list[tuple[int, int]]] = {}
-    for idx, off in enumerate(pass1_output.get("offers") or []):
-        if not isinstance(off, dict):
-            continue
+    for idx, off in enumerate(raw_offers):
         oid = off.get("offer_id") or f"O{idx + 1}"
         intervals, res_spans, b_errs = _resolve_offer_boundaries(raw, off)
+        if oid in dup_oids:
+            b_errs = list(b_errs) + ["duplicate_offer_id"]
         if off.get("boundary_mode") != "disjoint_spans" and off.get("evidence_spans"):
             extra_resolved = []
             for sp in off.get("evidence_spans") or []:
@@ -355,7 +373,8 @@ def verify_layer1_pass1(
             res_spans = extra_resolved if not res_spans else res_spans + extra_resolved
         if b_errs:
             result["boundary_errors"].extend(f"{oid}:{e}" for e in b_errs)
-        offer_intervals_map[oid] = intervals
+        if oid not in dup_oids:
+            offer_intervals_map[oid] = intervals
         result["offers"].append(
             {
                 "offer_id": oid,
@@ -365,7 +384,7 @@ def verify_layer1_pass1(
                 "start_quote": off.get("start_quote"),
                 "end_quote": off.get("end_quote"),
                 "boundary_intervals": [list(x) for x in intervals],
-                "boundary_valid": len(b_errs) == 0 and len(intervals) > 0,
+                "boundary_valid": len(b_errs) == 0 and len(intervals) > 0 and oid not in dup_oids,
                 "boundary_errors": b_errs,
                 "evidence_spans": res_spans,
             }
@@ -476,28 +495,63 @@ def remap_pass2_to_full_doc(
     return out
 
 
-def compile_logic_trees(
+def compile_logic_trees_detailed(
     logic_nodes: list[dict[str, Any]],
     root_ids: list[str],
     valid_fact_ids: set[str],
     raw: bytes,
     preferred_intervals: list[tuple[int, int]] | None = None,
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """Compile flat DAG logic_nodes into nested AST trees, detecting cycles & dangling refs."""
+) -> tuple[list[dict[str, Any]], list[str], set[str], bool]:
+    """Compile flat DAG logic_nodes into nested AST trees with fail-closed error attribution."""
     errors: list[str] = []
+    affected_fact_ids: set[str] = set()
+    has_unattributed_error = False
     node_map: dict[str, dict[str, Any]] = {}
+
     for node in logic_nodes or []:
+        if not isinstance(node, dict):
+            errors.append("invalid_logic_node_type")
+            has_unattributed_error = True
+            continue
         nid = node.get("node_id")
         if not nid:
             errors.append("missing_node_id")
+            has_unattributed_error = True
             continue
         if nid in node_map:
             errors.append(f"duplicate_node_id:{nid}")
+            has_unattributed_error = True
             continue
         node_map[nid] = node
 
     if errors:
-        return [], errors
+        for node in logic_nodes or []:
+            if isinstance(node, dict):
+                if node.get("fact_id"):
+                    affected_fact_ids.add(node["fact_id"])
+                if node.get("condition_fact_id"):
+                    affected_fact_ids.add(node["condition_fact_id"])
+        return [], sorted(set(errors)), affected_fact_ids, has_unattributed_error
+
+    def collect_reachable_facts(start_nid: str) -> set[str]:
+        found: set[str] = set()
+        visited: set[str] = set()
+        stack = [start_nid]
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            nd = node_map.get(cur)
+            if not nd:
+                continue
+            if nd.get("fact_id"):
+                found.add(nd["fact_id"])
+            if nd.get("condition_fact_id"):
+                found.add(nd["condition_fact_id"])
+            for cid in nd.get("child_ids") or []:
+                stack.append(cid)
+        return found
 
     def build(nid: str, visiting: set[str]) -> tuple[dict[str, Any] | None, bool]:
         if nid not in node_map:
@@ -519,6 +573,7 @@ def compile_logic_trees(
 
         if op == "unresolved":
             cond_ev_res = []
+            cond_ok = True
             for sp in node.get("condition_evidence") or []:
                 r, err = resolve_span_in_bytes(
                     raw, sp.get("quote"), int(sp.get("occurrence_index", 0)), preferred_intervals, sp.get("span_role")
@@ -526,11 +581,17 @@ def compile_logic_trees(
                 cond_ev_res.append(r)
                 if err:
                     errors.append(f"unresolved_condition_span:{nid}:{err}")
+                    cond_ok = False
             children = []
+            children_ok = True
             for cid in node.get("child_ids") or []:
                 child, ok = build(cid, next_visiting)
                 if ok and child is not None:
                     children.append(child)
+                else:
+                    children_ok = False
+            if not cond_ok or not children_ok:
+                return None, False
             return {
                 "node_id": nid,
                 "op": "unresolved",
@@ -574,6 +635,7 @@ def compile_logic_trees(
                 errors.append(f"dangling_condition_fact_ref:{nid}:{cfid}")
                 return None, False
             cond_ev_res = []
+            cond_ok = True
             for sp in node.get("condition_evidence") or []:
                 r, err = resolve_span_in_bytes(
                     raw, sp.get("quote"), int(sp.get("occurrence_index", 0)), preferred_intervals, sp.get("span_role")
@@ -581,6 +643,9 @@ def compile_logic_trees(
                 cond_ev_res.append(r)
                 if err:
                     errors.append(f"if_condition_span:{nid}:{err}")
+                    cond_ok = False
+            if not cond_ok:
+                return None, False
             tree_node["condition_fact_id"] = cfid
             tree_node["condition_text"] = node.get("condition_text")
             tree_node["condition_evidence"] = cond_ev_res
@@ -591,7 +656,27 @@ def compile_logic_trees(
         t, ok = build(rid, set())
         if ok and t is not None:
             trees.append(t)
-    return trees, sorted(set(errors))
+        else:
+            reachable = collect_reachable_facts(rid)
+            if reachable:
+                affected_fact_ids.update(reachable)
+            else:
+                has_unattributed_error = True
+    return trees, sorted(set(errors)), affected_fact_ids, has_unattributed_error
+
+
+def compile_logic_trees(
+    logic_nodes: list[dict[str, Any]],
+    root_ids: list[str],
+    valid_fact_ids: set[str],
+    raw: bytes,
+    preferred_intervals: list[tuple[int, int]] | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Compile flat DAG logic_nodes into nested AST trees, detecting cycles & dangling refs."""
+    trees, errors, _, _ = compile_logic_trees_detailed(
+        logic_nodes, root_ids, valid_fact_ids, raw, preferred_intervals
+    )
+    return trees, errors
 
 
 def _collect_fact_ops(trees: list[dict[str, Any]]) -> dict[str, set[str]]:
@@ -640,10 +725,13 @@ def verify_layer1(
     p1_res = verify_layer1_pass1(input_record, pass1_output, sch["pass1_offers_v2_schema"])
 
     format_errors = list(p1_res["format_errors"])
+    document_errors = list(p1_res.get("document_errors") or [])
+    document_valid = bool(p1_res.get("document_valid", True))
     cross_leaks: list[dict[str, Any]] = []
     offer_intervals_map = {
         o["offer_id"]: [tuple(iv) for iv in o["boundary_intervals"]]
         for o in p1_res["offers"]
+        if o.get("boundary_valid")
     }
     shared_intervals = [tuple(iv) for iv in p1_res["shared_context_intervals"]]
 
@@ -663,7 +751,7 @@ def verify_layer1(
     offers_out: list[dict[str, Any]] = []
     for off in p1_res["offers"]:
         oid = off["offer_id"]
-        intervals = offer_intervals_map.get(oid, [])
+        intervals = offer_intervals_map.get(oid, []) if off.get("boundary_valid") else []
         allowed_scope = merge_intervals(intervals + shared_intervals) if intervals else []
         other_iv: list[tuple[int, int]] = []
         for other_oid, oiv in offer_intervals_map.items():
@@ -672,67 +760,99 @@ def verify_layer1(
         other_iv = merge_intervals(other_iv)
 
         p2 = pass2_by_offer.get(oid)
+        pass2_block_reasons: list[str] = []
         if p2 is not None:
             p2_errs = validate_schema(p2, sch["pass2_structured_v2_schema"], f"pass2[{oid}]")
-            format_errors.extend(p2_errs)
-            if p2.get("pii_incident"):
+            if p2_errs:
+                format_errors.extend(p2_errs)
+                pass2_block_reasons.append("pass2_schema_invalid")
+            if not isinstance(p2, dict) or p2.get("offer_id") != oid:
+                format_errors.append(f"pass2_offer_id_mismatch:{oid}")
+                pass2_block_reasons.append("pass2_offer_id_mismatch")
+            if isinstance(p2, dict) and p2.get("pii_incident"):
                 p1_res["pii_incident"] = True
+        pass2_invalid = bool(pass2_block_reasons)
+
+        raw_facts = [f for f in ((p2.get("facts") if isinstance(p2, dict) else None) or []) if isinstance(f, dict)]
+        fid_counts = Counter((f.get("fact_id") or "F?") for f in raw_facts)
+        dup_fids = {fid for fid, cnt in fid_counts.items() if cnt > 1}
+        for fid in sorted(dup_fids):
+            format_errors.append(f"duplicate_fact_id:{oid}:{fid}")
+
+        offer_block_reasons: list[str] = list(document_errors)
+        if not off.get("boundary_valid") or not intervals:
+            offer_block_reasons.append("invalid_offer_boundary")
+        offer_block_reasons.extend(pass2_block_reasons)
 
         l1_facts: list[dict[str, Any]] = []
         rejected_facts: list[dict[str, Any]] = []
         valid_fact_ids: set[str] = set()
 
-        for f in (p2.get("facts") if isinstance(p2, dict) else None) or []:
-            if not isinstance(f, dict):
-                continue
+        for f in raw_facts:
             fid = f.get("fact_id") or "F?"
-            fact_reasons: list[str] = []
+            fact_reasons: list[str] = list(offer_block_reasons)
             resolved_ev: list[dict[str, Any]] = []
             if len(raw) == 0:
                 fact_reasons.append("empty_document")
+            if fid in dup_fids:
+                fact_reasons.append("duplicate_fact_id")
             ev_list = f.get("evidence") or []
             if not ev_list:
                 fact_reasons.append("missing_evidence")
 
-            for sp in ev_list:
-                stats["quote_total"] += 1
-                r, err = resolve_span_in_bytes(
-                    raw,
-                    sp.get("quote"),
-                    int(sp.get("occurrence_index", 0)),
-                    allowed_scope or None,
-                    sp.get("span_role", "fact_text"),
-                )
-                resolved_ev.append(r)
-                if err == "outside_preferred_scope":
-                    s, e = r["utf8_start"], r["utf8_end"]
-                    if s is not None and e is not None and interval_contains(other_iv, (s, e)):
-                        fact_reasons.append("cross_offer_span_leak")
-                        stats["cross_offer_leak_count"] += 1
-                        cross_leaks.append({"offer_id": oid, "fact_id": fid, "span": [s, e]})
-                    else:
-                        fact_reasons.append("quote_outside_offer_boundary")
-                    stats["quote_resolved"] += 1
-                elif err is not None:
-                    fact_reasons.append(err)
-                    stats["quote_failed"] += 1
-                else:
-                    stats["quote_resolved"] += 1
-
             scope_in = f.get("scope") or {"scope_type": "unknown", "scope_label": None, "scope_evidence": []}
             resolved_scope_ev: list[dict[str, Any]] = []
             scope_ev_failed = False
-            for sp in scope_in.get("scope_evidence") or []:
-                r, err = resolve_span_in_bytes(
-                    raw,
-                    sp.get("quote"),
-                    int(sp.get("occurrence_index", 0)),
-                    allowed_scope or None,
-                    sp.get("span_role", "scope_anchor"),
-                )
-                resolved_scope_ev.append(r)
-                if err is not None:
-                    scope_ev_failed = True
+
+            if not offer_block_reasons:
+                for sp in ev_list:
+                    stats["quote_total"] += 1
+                    r, err = resolve_span_in_bytes(
+                        raw,
+                        sp.get("quote"),
+                        int(sp.get("occurrence_index", 0)),
+                        allowed_scope,
+                        sp.get("span_role", "fact_text"),
+                    )
+                    resolved_ev.append(r)
+                    if err == "outside_preferred_scope":
+                        s, e = r["utf8_start"], r["utf8_end"]
+                        if s is not None and e is not None and interval_contains(other_iv, (s, e)):
+                            fact_reasons.append("cross_offer_span_leak")
+                            stats["cross_offer_leak_count"] += 1
+                            cross_leaks.append({"offer_id": oid, "fact_id": fid, "span": [s, e]})
+                        else:
+                            fact_reasons.append("quote_outside_offer_boundary")
+                        stats["quote_resolved"] += 1
+                    elif err is not None:
+                        fact_reasons.append(err)
+                        stats["quote_failed"] += 1
+                    else:
+                        stats["quote_resolved"] += 1
+
+                for sp in scope_in.get("scope_evidence") or []:
+                    r, err = resolve_span_in_bytes(
+                        raw,
+                        sp.get("quote"),
+                        int(sp.get("occurrence_index", 0)),
+                        allowed_scope,
+                        sp.get("span_role", "scope_anchor"),
+                    )
+                    resolved_scope_ev.append(r)
+                    if err is not None:
+                        scope_ev_failed = True
+            else:
+                for sp in ev_list:
+                    stats["quote_total"] += 1
+                    stats["quote_failed"] += 1
+                    resolved_ev.append({
+                        "quote": sp.get("quote") if isinstance(sp.get("quote"), str) else "",
+                        "occurrence_index": int(sp.get("occurrence_index", 0)),
+                        "utf8_start": None,
+                        "utf8_end": None,
+                        "quote_sha256": None,
+                        "span_role": sp.get("span_role", "fact_text"),
+                    })
 
             fact_obj: dict[str, Any] = {
                 "fact_id": fid,
@@ -766,25 +886,31 @@ def verify_layer1(
 
         logic_trees: list[dict[str, Any]] = []
         logic_errors: list[str] = []
-        if isinstance(p2, dict) and (p2.get("logic_nodes") or p2.get("root_expression_ids")):
-            logic_trees, logic_errors = compile_logic_trees(
+        affected_by_logic: set[str] = set()
+        has_unattributed_logic_err = False
+        if not offer_block_reasons and isinstance(p2, dict) and (p2.get("logic_nodes") or p2.get("root_expression_ids")):
+            logic_trees, logic_errors, affected_by_logic, has_unattributed_logic_err = compile_logic_trees_detailed(
                 p2.get("logic_nodes") or [],
                 p2.get("root_expression_ids") or [],
                 valid_fact_ids,
                 raw,
-                allowed_scope or None,
+                allowed_scope,
             )
             stats["logic_error_count"] += len(logic_errors)
 
         fact_ops = _collect_fact_ops(logic_trees)
 
-        # Anti-flattening and polarity/modality consistency guards
+        # Anti-flattening, logic-DAG failure, and polarity/modality consistency guards
         for f in l1_facts:
             fid = f["fact_id"]
             ops = fact_ops.get(fid, set())
             scope_ev_failed = f.pop("_scope_ev_failed", False)
             auto_reasons: list[str] = []
 
+            if fid in affected_by_logic:
+                auto_reasons.append("broken_logic_dag")
+            if has_unattributed_logic_err:
+                auto_reasons.append("unattributed_logic_dag_error")
             if scope_ev_failed:
                 auto_reasons.append("scope_evidence_unresolved")
             if len(f["alternatives"]) >= 2 and not ({"or", "unresolved"} & ops):
@@ -808,11 +934,10 @@ def verify_layer1(
                 merged = sorted(set(([existing] if existing else []) + auto_reasons))
                 f["unresolved_reason"] = ";".join(merged)
 
-        # If logic compilation failed, mark any offer facts referencing invalid logic unresolved?
-        # Keep deterministic error list on offer so Layer 2 & scorer can see it.
         offers_out.append(
             {
                 **off,
+                "pass2_invalid": pass2_invalid,
                 "layer1_facts": l1_facts,
                 "accepted_facts": [],
                 "unresolved_facts": [],
@@ -824,9 +949,12 @@ def verify_layer1(
 
     return {
         "schema_version": SCHEMA_VERSION,
+        "gate_version": GATE_VERSION,
         "input_id": input_record["id"],
         "input_text_sha256": p1_res["input_text_sha256"],
         "input_utf8_bytes": p1_res["input_utf8_bytes"],
+        "document_valid": document_valid,
+        "document_errors": document_errors,
         "mode": "layer1_only",
         "format_valid": len(format_errors) == 0,
         "format_errors": format_errors,
@@ -856,10 +984,27 @@ def apply_verification_gate(
     verifier_by_offer: dict[str, dict[str, Any]],
     schemas: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Apply Layer-2 independent verifier verdicts deterministically (no bypass)."""
+    """Apply Layer-2 independent verifier verdicts deterministically (fail-closed, no bypass)."""
     sch = schemas or load_schemas()
     result = copy.deepcopy(layer1_result)
+    l1_compat = (
+        isinstance(layer1_result, dict)
+        and layer1_result.get("gate_version") == GATE_VERSION
+        and layer1_result.get("mode") == "layer1_only"
+        and isinstance(layer1_result.get("document_valid"), bool)
+    )
+    doc_errors = list(result.get("document_errors") or [])
+    if not l1_compat:
+        doc_errors.append("legacy_or_incompatible_layer1_gate_version")
+        result["format_errors"].append("legacy_or_incompatible_layer1_gate_version")
+        result["format_valid"] = False
+    if "input_text_sha256_mismatch" in (result.get("format_errors") or []) and "input_text_sha256_mismatch" not in doc_errors:
+        doc_errors.append("input_text_sha256_mismatch")
+    doc_valid = l1_compat and (result.get("document_valid") is True) and len(doc_errors) == 0
     result["mode"] = "layer1_and_layer2_gated"
+    result["gate_version"] = GATE_VERSION
+    result["document_valid"] = doc_valid
+    result["document_errors"] = sorted(set(doc_errors))
 
     total_acc = 0
     total_unres = 0
@@ -871,42 +1016,104 @@ def apply_verification_gate(
     for off in result["offers"]:
         oid = off["offer_id"]
         ver = verifier_by_offer.get(oid)
-        ver_errors = []
+        ver_errors: list[str] = []
         if ver is not None:
             ver_errors = validate_schema(ver, sch["independent_verifier_v2_schema"], f"verifier[{oid}]")
             result["format_errors"].extend(ver_errors)
             if ver_errors:
                 result["format_valid"] = False
 
+        block_reasons: list[str] = list(result["document_errors"])
+        if not off.get("boundary_valid") or not off.get("boundary_intervals"):
+            block_reasons.append("invalid_offer_boundary")
+        if off.get("pass2_invalid"):
+            block_reasons.append("pass2_invalid")
+
+        is_false_offer = False
+        offer_type_valid = False
+        offer_reason_code = "missing_verifier_output"
         if ver is None:
-            off["verifier_meta"] = {"present": False, "is_false_offer": False, "offer_type_valid": False, "reason_code": "missing_verifier_output"}
+            block_reasons.append("missing_verifier_output")
+        else:
+            if ver_errors or not isinstance(ver, dict):
+                block_reasons.append("verifier_schema_invalid")
+            if not isinstance(ver, dict) or ver.get("offer_id") != oid:
+                result["format_errors"].append(f"verifier_offer_id_mismatch:{oid}")
+                result["format_valid"] = False
+                block_reasons.append("verifier_offer_id_mismatch")
+            if isinstance(ver, dict):
+                is_false_offer = bool(ver.get("is_false_offer", False))
+                offer_type_valid = bool(ver.get("offer_type_valid", False))
+                offer_reason_code = str(ver.get("offer_reason_code") or "ok")
+                if is_false_offer:
+                    false_offers += 1
+                    block_reasons.append("false_offer")
+                if not offer_type_valid:
+                    block_reasons.append("offer_type_invalid")
+
+        if block_reasons:
+            block_reasons = sorted(set(block_reasons))
+            off["verifier_meta"] = {
+                "present": ver is not None,
+                "is_false_offer": is_false_offer,
+                "offer_type_valid": offer_type_valid,
+                "reason_code": offer_reason_code,
+                "offer_gate_passed": False,
+                "offer_block_reasons": block_reasons,
+            }
+            rejected = list(off["rejected_facts"])
             for f in off["layer1_facts"]:
                 rf = copy.deepcopy(f)
-                rf["rejection_reasons"] = ["missing_verifier_verdict"]
-                off["rejected_facts"].append(rf)
+                rf["verification_status"] = "rejected"
+                rf["rejection_reasons"] = block_reasons
+                rejected.append(rf)
                 l2_rej += 1
+            for tree in off.get("logic_trees") or []:
+                tree["verification_status"] = "rejected"
+            off["accepted_facts"] = []
+            off["unresolved_facts"] = []
+            off["rejected_facts"] = rejected
             off["layer1_facts"] = []
-            total_rej += len(off["rejected_facts"])
+            total_rej += len(rejected)
             continue
 
-        is_false_offer = bool(ver.get("is_false_offer", False))
-        if is_false_offer:
-            false_offers += 1
         off["verifier_meta"] = {
             "present": True,
-            "is_false_offer": is_false_offer,
-            "offer_type_valid": bool(ver.get("offer_type_valid", True)),
-            "reason_code": ver.get("offer_reason_code", "ok"),
+            "is_false_offer": False,
+            "offer_type_valid": True,
+            "reason_code": offer_reason_code,
+            "offer_gate_passed": True,
+            "offer_block_reasons": [],
         }
 
-        fact_vmap = {fv["fact_id"]: fv for fv in ver.get("fact_verdicts") or []}
-        logic_vmap = {lv["root_id"]: lv for lv in ver.get("logic_verdicts") or []}
+        raw_fv = [fv for fv in (ver.get("fact_verdicts") or []) if isinstance(fv, dict)]
+        fv_counts = Counter(fv.get("fact_id") for fv in raw_fv)
+        dup_ver_fids = {fid for fid, cnt in fv_counts.items() if cnt > 1}
+        for fid in sorted(x for x in dup_ver_fids if x is not None):
+            result["format_errors"].append(f"duplicate_verifier_fact_id:{oid}:{fid}")
+        if dup_ver_fids:
+            result["format_valid"] = False
+        fact_vmap = {fv["fact_id"]: fv for fv in raw_fv if fv["fact_id"] not in dup_ver_fids}
+
+        raw_lv = [lv for lv in (ver.get("logic_verdicts") or []) if isinstance(lv, dict)]
+        lv_counts = Counter(lv.get("root_id") for lv in raw_lv)
+        dup_ver_rids = {rid for rid, cnt in lv_counts.items() if cnt > 1}
+        for rid in sorted(x for x in dup_ver_rids if x is not None):
+            result["format_errors"].append(f"duplicate_verifier_logic_root_id:{oid}:{rid}")
+        if dup_ver_rids:
+            result["format_valid"] = False
+        logic_vmap = {lv["root_id"]: lv for lv in raw_lv if lv["root_id"] not in dup_ver_rids}
 
         # Propagate logic tree verdicts to referenced facts
         tree_unresolved_facts: dict[str, list[str]] = {}
         tree_rejected_facts: dict[str, list[str]] = {}
         for tree in off.get("logic_trees") or []:
             rid = tree.get("node_id")
+            if rid in dup_ver_rids:
+                tree["verification_status"] = "rejected"
+                for fid in _collect_tree_fact_ids(tree):
+                    tree_rejected_facts.setdefault(fid, []).append("duplicate_verifier_logic_root_id")
+                continue
             lv = logic_vmap.get(rid)
             if tree.get("op") == "unresolved":
                 tree["verification_status"] = "unresolved"
@@ -942,9 +1149,9 @@ def apply_verification_gate(
             reject_reasons: list[str] = []
             unres_reasons: list[str] = []
 
-            if is_false_offer:
-                reject_reasons.append("false_offer")
-            if fv is None:
+            if fid in dup_ver_fids:
+                reject_reasons.append("duplicate_verifier_fact_id")
+            elif fv is None:
                 reject_reasons.append("missing_verifier_verdict")
             else:
                 if not fv["entailed_by_evidence"]:
@@ -990,18 +1197,48 @@ def apply_verification_gate(
                 af["verification_status"] = "accepted"
                 accepted.append(af)
 
+        # Iterative fixpoint propagation: no accepted survivor may remain from a broken/unresolved tree
+        changed = True
+        while changed:
+            changed = False
+            rejected_fids = {f["fact_id"] for f in rejected}
+            unresolved_fids = {f["fact_id"] for f in unresolved}
+            demote_reasons: dict[str, set[str]] = {}
+            for tree in off.get("logic_trees") or []:
+                t_fids = _collect_tree_fact_ids(tree)
+                if (t_fids & rejected_fids) or tree.get("verification_status") == "rejected":
+                    if tree.get("verification_status") != "rejected":
+                        tree["verification_status"] = "rejected"
+                        changed = True
+                    for fid in t_fids:
+                        demote_reasons.setdefault(fid, set()).add("broken_logic_expression_rejected_sibling")
+                elif (t_fids & unresolved_fids) or tree.get("verification_status") == "unresolved":
+                    if tree.get("verification_status") == "accepted":
+                        tree["verification_status"] = "unresolved"
+                        changed = True
+                    for fid in t_fids:
+                        demote_reasons.setdefault(fid, set()).add("logic_tree_sibling_unresolved")
+            if demote_reasons:
+                still_accepted: list[dict[str, Any]] = []
+                for af in accepted:
+                    reasons = demote_reasons.get(af["fact_id"])
+                    if reasons:
+                        uf = copy.deepcopy(af)
+                        uf["verification_status"] = "unresolved"
+                        uf["structure_status"] = "unresolved"
+                        existing = uf.get("unresolved_reason")
+                        uf["unresolved_reason"] = ";".join(sorted(set(([existing] if existing else []) + list(reasons))))
+                        unresolved.append(uf)
+                        l2_unres += 1
+                        changed = True
+                    else:
+                        still_accepted.append(af)
+                accepted = still_accepted
+
         off["accepted_facts"] = accepted
         off["unresolved_facts"] = unresolved
         off["rejected_facts"] = rejected
         off["layer1_facts"] = []
-        rejected_fids = {f["fact_id"] for f in rejected}
-        unresolved_fids = {f["fact_id"] for f in unresolved}
-        for tree in off.get("logic_trees") or []:
-            t_fids = _collect_tree_fact_ids(tree)
-            if t_fids & rejected_fids:
-                tree["verification_status"] = "rejected"
-            elif (t_fids & unresolved_fids) and tree.get("verification_status") == "accepted":
-                tree["verification_status"] = "unresolved"
         total_acc += len(accepted)
         total_unres += len(unresolved)
         total_rej += len(rejected)
@@ -1024,11 +1261,21 @@ def _find_fact_logic_tree(trees: list[dict[str, Any]], fact_id: str) -> dict[str
 
 def export_g03_handoff(
     verified_doc: dict[str, Any],
-    extractor_version: str = "g02-cand-c-v2.0",
+    extractor_version: str = "g02-cand-c-v2.1",
     fact_rev: int = 1,
     representation_id: str = "utf8-v1",
 ) -> dict[str, Any]:
-    """Export G-02 verified output into the G-03 handoff contract (no rejected facts)."""
+    """Export G-02 verified output into the G-03 handoff contract (strict version, fail-closed)."""
+    if (
+        not isinstance(verified_doc, dict)
+        or verified_doc.get("gate_version") != GATE_VERSION
+        or verified_doc.get("mode") != "layer1_and_layer2_gated"
+        or not isinstance(verified_doc.get("document_valid"), bool)
+    ):
+        raise ValueError(
+            "Incompatible or incomplete verified artifact: requires current gate_version, gated mode, and explicit document_valid"
+        )
+
     offers_out = []
     facts_out = []
     logic_trees_out = []
@@ -1039,25 +1286,95 @@ def export_g03_handoff(
     orig_sha = verified_doc["input_text_sha256"]
     utf8_bytes = verified_doc["input_utf8_bytes"]
 
+    doc_ok = (
+        verified_doc["document_valid"] is True
+        and "input_text_sha256_mismatch" not in (verified_doc.get("format_errors") or [])
+    )
+    if not doc_ok:
+        for off in verified_doc.get("offers") or []:
+            dropped_rejected += (
+                len(off.get("accepted_facts") or [])
+                + len(off.get("unresolved_facts") or [])
+                + len(off.get("rejected_facts") or [])
+                + len(off.get("layer1_facts") or [])
+            )
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "extractor_version": extractor_version,
+            "input_id": orig_id,
+            "offers": [],
+            "facts": [],
+            "logic_trees": [],
+            "dropped_rejected_fact_count": dropped_rejected,
+            "unresolved_fact_count": 0,
+        }
+
     for off in verified_doc.get("offers") or []:
         oid = off["offer_id"]
         otype = off["offer_type"]
-        dropped_rejected += len(off.get("rejected_facts") or [])
-        if (off.get("verifier_meta") or {}).get("is_false_offer"):
+        vm = off.get("verifier_meta")
+        if (
+            not isinstance(off.get("boundary_valid"), bool)
+            or not isinstance(off.get("pass2_invalid"), bool)
+            or not isinstance(vm, dict)
+            or not all(isinstance(vm.get(k), bool) for k in ("present", "is_false_offer", "offer_type_valid", "offer_gate_passed"))
+        ):
+            raise ValueError(f"Incomplete offer gate metadata in verified artifact for {oid}")
+
+        offer_ok = (
+            off["boundary_valid"] is True
+            and bool(off.get("boundary_intervals"))
+            and off["pass2_invalid"] is False
+            and vm["present"] is True
+            and vm["is_false_offer"] is False
+            and vm["offer_type_valid"] is True
+            and vm["offer_gate_passed"] is True
+        )
+        if not offer_ok:
+            dropped_rejected += (
+                len(off.get("accepted_facts") or [])
+                + len(off.get("unresolved_facts") or [])
+                + len(off.get("rejected_facts") or [])
+                + len(off.get("layer1_facts") or [])
+            )
             continue
+
+        dropped_rejected += len(off.get("rejected_facts") or [])
+        accepted_fids = {f["fact_id"] for f in (off.get("accepted_facts") or [])}
+        unresolved_fids = {f["fact_id"] for f in (off.get("unresolved_facts") or [])}
+        active_fids = accepted_fids | unresolved_fids
+        trees = off.get("logic_trees") or []
+
+        for t in trees:
+            t_status = t.get("verification_status")
+            t_fids = _collect_tree_fact_ids(t)
+            if t_fids & accepted_fids:
+                if t_status not in ("accepted", "unresolved") or not t_fids.issubset(active_fids):
+                    raise ValueError(
+                        f"Inconsistent verified artifact for {oid}: accepted fact belongs to rejected or invalid logic tree"
+                    )
+                if t_status == "unresolved":
+                    raise ValueError(
+                        f"Inconsistent verified artifact for {oid}: accepted fact belongs to unresolved logic tree"
+                    )
+
         offers_out.append(
             {
                 "offer_id": oid,
                 "offer_type": otype,
-                "boundary_valid": bool(off.get("boundary_valid", False)),
+                "boundary_valid": True,
                 "boundary_intervals": off.get("boundary_intervals") or [],
                 "ambiguity_reason": off.get("ambiguity_reason"),
             }
         )
-        trees = off.get("logic_trees") or []
-        for t in trees:
-            if t.get("verification_status") != "rejected":
-                logic_trees_out.append({"offer_id": oid, "tree": t})
+        valid_trees = [
+            t
+            for t in trees
+            if t.get("verification_status") in ("accepted", "unresolved")
+            and _collect_tree_fact_ids(t).issubset(active_fids)
+        ]
+        for t in valid_trees:
+            logic_trees_out.append({"offer_id": oid, "tree": copy.deepcopy(t)})
 
         for status, bucket in (("accepted", off.get("accepted_facts") or []), ("unresolved", off.get("unresolved_facts") or [])):
             for f in bucket:
@@ -1073,7 +1390,14 @@ def export_g03_handoff(
                             "span_role": sp.get("span_role", "fact_text"),
                         }
                     )
-                if status == "unresolved":
+                fact_tree = _find_fact_logic_tree(valid_trees, f["fact_id"])
+                eff_status = status
+                unres_reason = f.get("unresolved_reason") if status == "unresolved" else None
+                if fact_tree is not None and fact_tree.get("verification_status") == "unresolved" and eff_status != "unresolved":
+                    raise ValueError(
+                        f"Inconsistent verified artifact for {oid}/{f.get('fact_id')}: accepted fact references unresolved tree"
+                    )
+                if eff_status == "unresolved":
                     unresolved_count += 1
                     ver_level = "layer1_verified_structure_unresolved"
                 else:
@@ -1084,7 +1408,7 @@ def export_g03_handoff(
                         "offer_type": otype,
                         "fact_id": f["fact_id"],
                         "fact_rev": fact_rev,
-                        "verification_status": status,
+                        "verification_status": eff_status,
                         "extractor_version": extractor_version,
                         "schema_version": SCHEMA_VERSION,
                         "category": f["category"],
@@ -1097,8 +1421,8 @@ def export_g03_handoff(
                         },
                         "conditions_or_qualifiers": list(f.get("conditions_or_qualifiers") or []),
                         "alternatives": list(f.get("alternatives") or []),
-                        "logic_tree": _find_fact_logic_tree(trees, f["fact_id"]),
-                        "unresolved_reason": f.get("unresolved_reason") if status == "unresolved" else None,
+                        "logic_tree": fact_tree,
+                        "unresolved_reason": unres_reason,
                         "provenance": {
                             "original_id": orig_id,
                             "original_sha256": orig_sha,
@@ -1130,7 +1454,7 @@ def _main() -> int:
     p_handoff = sub.add_parser("handoff", help="Export verified v2 JSON to G-03 handoff JSON")
     p_handoff.add_argument("--verified", type=Path, required=True)
     p_handoff.add_argument("--output", type=Path, required=True)
-    p_handoff.add_argument("--extractor-version", default="g02-cand-c-v2.0")
+    p_handoff.add_argument("--extractor-version", default="g02-cand-c-v2.1")
 
     p_check = sub.add_parser("check-schema", help="Validate JSONL/JSON inputs against G-02 v2 schema")
     p_check.add_argument("--input", type=Path, required=True)
@@ -1141,7 +1465,11 @@ def _main() -> int:
 
     if args.cmd == "handoff":
         verified = json.loads(args.verified.read_text(encoding="utf-8"))
-        handoff = export_g03_handoff(verified, extractor_version=args.extractor_version)
+        try:
+            handoff = export_g03_handoff(verified, extractor_version=args.extractor_version)
+        except ValueError as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True))
+            return 1
         errs = validate_schema(handoff, schemas["g03_handoff_v2_schema"])
         if errs:
             print(json.dumps({"ok": False, "error_count": len(errs), "errors": errs[:20]}, sort_keys=True))
