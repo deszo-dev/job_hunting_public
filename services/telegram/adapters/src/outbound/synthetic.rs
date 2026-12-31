@@ -140,6 +140,7 @@ impl Source for Fixture {
                     .get(&id.as_i64())
                     .and_then(|docs| docs.get(mid));
                 let body = text.as_ref().map(|text| {
+                    let _json_timer = Stage::SyntheticJson.start();
                     let mut value = serde_json::json!({
                         "format_version":1,
                         "message":{"id":mid,"text":text,"date":date}

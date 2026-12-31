@@ -29,6 +29,7 @@ fn response(
 }
 
 pub(super) async fn upload(client: &Client, owner: &str, data: &[u8]) -> Result<Upload, FileError> {
+    let prepare_timer = Stage::Prepare.start();
     let timer = Stage::Nats.start();
     wait_connected(client).await;
     let reply: PrepareUploadResponse = messaging::request(
@@ -42,6 +43,7 @@ pub(super) async fn upload(client: &Client, owner: &str, data: &[u8]) -> Result<
     .await
     .map_err(|e| transport("prepare", e))?;
     drop(timer);
+    drop(prepare_timer);
     response("prepare", reply.error)?;
     let invalid = FileError::Rejected("prepare");
     let link = reply.put.ok_or(invalid)?;
@@ -120,6 +122,7 @@ async fn confirm_once(
     client: &Client,
     request: &ConfirmAttachmentRequest,
 ) -> Result<(), FileError> {
+    let _confirm_timer = Stage::Confirm.start();
     let _timer = Stage::Nats.start();
     wait_connected(client).await;
     let reply: ConfirmAttachmentResponse =

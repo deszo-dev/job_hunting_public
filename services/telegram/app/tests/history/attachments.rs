@@ -1,3 +1,4 @@
+mod throughput;
 use super::*;
 use s3::{Bucket, BucketConfiguration, Region, creds::Credentials};
 use sha2::{Digest, Sha256};

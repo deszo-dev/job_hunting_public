@@ -28,8 +28,15 @@ async fn worker_with_mode(
     cmd.arg("serve-synthetic")
         .env("TELEGRAM_NATS_URL", nats)
         .env_remove("ORIGINALS_S3_ACCESS_KEY")
-        .env_remove("ORIGINALS_S3_SECRET_KEY")
-        .env("TELEGRAM_FIXTURE", fixture.to_string());
+        .env_remove("ORIGINALS_S3_SECRET_KEY");
+    let large = env::var_os("TEST_THROUGHPUT").is_some();
+    if large {
+        cmd.env("TELEGRAM_FIXTURE", "-")
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped());
+    } else {
+        cmd.env("TELEGRAM_FIXTURE", fixture.to_string());
+    }
     if let Some(mode) = attachments_mode {
         cmd.env("TELEGRAM_ATTACHMENTS_MODE", mode);
     } else {
@@ -39,6 +46,9 @@ async fn worker_with_mode(
         cmd.stderr(Stdio::piped());
     }
     let mut svc = Service(cmd.spawn()?);
+    if large {
+        serde_json::to_writer(svc.0.stdin.take().ok_or("stdin")?, &fixture)?;
+    }
     let address = env::var("TELEGRAM_READINESS_ADDR")?;
     for _ in 0..200 {
         assert!(svc.0.try_wait()?.is_none());

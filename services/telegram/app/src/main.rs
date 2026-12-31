@@ -58,7 +58,21 @@ async fn run() -> Result<(), Error> {
                 outbound::serve_with_mode(id, &url, &nats, &addr, attachments_mode, interval).await
             } else {
                 let scenario = env::var("TELEGRAM_SCENARIO").unwrap_or_else(|_| "normal".into());
-                let data = env::var("TELEGRAM_FIXTURE").ok();
+                let mut data = env::var("TELEGRAM_FIXTURE").ok();
+                // Большая синтетика не помещается в окружение процесса.
+                if data.as_deref() == Some("-") {
+                    use std::io::Read;
+                    const MAX: u64 = 16 * 1024 * 1024;
+                    let mut raw = String::new();
+                    std::io::stdin()
+                        .take(MAX + 1)
+                        .read_to_string(&mut raw)
+                        .map_err(|_| Error::Configuration)?;
+                    if raw.len() as u64 > MAX {
+                        return Err(Error::Configuration);
+                    }
+                    data = Some(raw);
+                }
                 let fixture = outbound::synthetic::Fixture::new(&scenario, data.as_deref())?;
                 inbound::load::serve_with_mode(
                     &url,

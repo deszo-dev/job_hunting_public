@@ -47,7 +47,8 @@ def run():
             raise RuntimeError("PostgreSQL не готов")
         env.update(NATS_URL=f"nats://127.0.0.1:{port(js, 4222)}", T4_SERVER=name, T5_PG=name + "-pg")
         profile = env.get("TEST_PROFILE") == "1"
-        t6 = env.get("TEST_T6") == "1" or profile
+        bulk = env.get("TEST_THROUGHPUT")
+        t6 = env.get("TEST_T6") == "1" or profile or bool(bulk)
         if t6:
             storage_js = start("-storage-js", "-p", "127.0.0.1::4222", NATS)
             env["T6_STORAGE_NATS"] = f"nats://127.0.0.1:{port(storage_js, 4222)}"
@@ -84,7 +85,16 @@ def run():
         subprocess.run(["cargo", "run", "--locked", "-p", "messaging", "--example", "nats-streams"],
                        check=True, env=env)
         test = "history::history" if os.environ.get("TEST_T5") == "1" else "synthetic_load"
-        if profile:
+        if bulk:
+            if bulk not in ("0", "3", "restart", "serial", "window"):
+                raise ValueError("TEST_THROUGHPUT")
+            test = "history::attachments::throughput::bulk"
+            env["TELEGRAM_RPC_INTERVAL_SECONDS"] = "3" if bulk == "3" else "0"
+            log = Path(env["BENCH_DIR"]).resolve() / f"{name}-{bulk}.jsonl"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.touch(exist_ok=False)
+            env["BENCH_LOG"] = str(log)
+        elif profile:
             test = "history::attachments::profile"
             env["TELEGRAM_RPC_INTERVAL_SECONDS"] = "3"
         elif env.get("TEST_RATE") == "1":

@@ -125,3 +125,15 @@ jobs:
         env:
           TEST_PROFILE: '1'
         run: python3 services/telegram/app/tests/run_t4.py
+      - name: Измерить 10 000 синтетических сообщений на изолированных стендах
+        if: github.head_ref == 'research/telegram-tdl-throughput'
+        env:
+          BENCH_DIR: ${{ runner.temp }}/telegram-throughput
+        run: |
+          set -euo pipefail
+          nproc
+          free -m
+          for variant in 0 serial window restart 3; do
+            echo "TEST_THROUGHPUT=$variant"
+            TEST_THROUGHPUT="$variant" python3 services/telegram/app/tests/run_t4.py
+          done
