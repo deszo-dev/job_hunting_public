@@ -1,3 +1,4 @@
+use super::metrics::Stage;
 use super::read_rpc;
 use async_nats::Client;
 use contracts::{common::v1::ErrorCode, originals::v1::*};
@@ -30,9 +31,11 @@ pub(super) async fn put(client: &Client, id: ChannelId, row: &Message) -> (Write
         source_updated_at: row.edit_date.map(stamp),
         content: body.clone(),
     };
+    let timer = Stage::Nats.start();
     read_rpc::wait_connected(client).await;
     let reply: Result<PutResponse, _> =
         messaging::request(client, "rpc.originals.v1.put", &request, None).await;
+    drop(timer);
     match reply {
         Ok(r) if r.error.is_some() => match r.error.map(|e| e.code()) {
             Some(ErrorCode::InvalidArgument | ErrorCode::AlreadyExists) => {

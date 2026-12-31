@@ -1,3 +1,4 @@
+use super::metrics::Stage;
 use grammers_client::{Client, InvocationError, tl};
 use grammers_session::{
     Session as _,
@@ -129,12 +130,14 @@ pub fn classify_channel_chats(
 
 impl ChannelResolver for GrammersResolver {
     async fn resolve_username(&self, username: &Username) -> Result<LookupResult, Error> {
-        let response = match self
-            .client
-            .invoke(&tl::functions::contacts::ResolveUsername {
-                username: username.as_str().to_owned(),
-                referer: None,
-            })
+        let response = match Stage::Username
+            .time(
+                self.client
+                    .invoke(&tl::functions::contacts::ResolveUsername {
+                        username: username.as_str().to_owned(),
+                        referer: None,
+                    }),
+            )
             .await
         {
             Ok(tl::enums::contacts::ResolvedPeer::Peer(peer)) => peer,
@@ -164,14 +167,13 @@ impl ChannelResolver for GrammersResolver {
         else {
             return Ok(LookupResult::AccessHashUnavailable);
         };
-        let chats = match self
-            .client
-            .invoke(&tl::functions::channels::GetChannels {
+        let chats = match Stage::Channel
+            .time(self.client.invoke(&tl::functions::channels::GetChannels {
                 id: vec![tl::enums::InputChannel::Channel(tl::types::InputChannel {
                     channel_id: channel_id.as_i64(),
                     access_hash: peer_ref.auth.hash(),
                 })],
-            })
+            }))
             .await
         {
             Ok(tl::enums::messages::Chats::Chats(c)) => c.chats,
@@ -249,7 +251,7 @@ fn download(client: &Client, media: &tl::types::MessageMediaDocument) -> Reader 
             .chunk_size(CHUNK as i32)
             .skip_chunks(index);
         Box::pin(async move {
-            match stream.next().await {
+            match Stage::File.time(stream.next()).await {
                 Ok(data) => Ok(data.unwrap_or_default()),
                 Err(InvocationError::Rpc(e)) if e.code == 400 => Err(Error::Input),
                 Err(error) => Err(super::rpc(error)),
@@ -339,7 +341,11 @@ impl Source for GrammersResolver {
             min_id: lower.unwrap_or(0),
             hash: 0,
         };
-        let rows = match self.client.invoke(&request).await.map_err(super::rpc)? {
+        let rows = match Stage::History
+            .time(self.client.invoke(&request))
+            .await
+            .map_err(super::rpc)?
+        {
             Messages::Messages(v) => v.messages,
             Messages::Slice(v) => v.messages,
             Messages::ChannelMessages(v) => v.messages,

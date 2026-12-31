@@ -162,31 +162,7 @@ async fn s9() -> Test {
     let c = &bus.client();
     let name = env::var("T4_SERVER")?;
     assert!(name.starts_with("telegram-t4-") && c.server_info().server_name == name);
-    let endpoint = env::var("ORIGINALS_S3_ENDPOINT")?;
-    assert!(
-        endpoint
-            .strip_prefix("http://127.0.0.1:")
-            .is_some_and(|port| port.parse::<u16>().is_ok())
-    );
-    let created = Bucket::create_with_path_style(
-        &env::var("ORIGINALS_S3_BUCKET")?,
-        Region::Custom {
-            region: "us-east-1".into(),
-            endpoint,
-        },
-        Credentials::new(
-            Some(&env::var("ORIGINALS_S3_ACCESS_KEY")?),
-            Some(&env::var("ORIGINALS_S3_SECRET_KEY")?),
-            None,
-            None,
-            None,
-        )
-        .map_err(|_| "credentials")?,
-        BucketConfiguration::default(),
-    )
-    .await
-    .map_err(|_| "create bucket")?;
-    assert_eq!(created.response_code, 200);
+    let bucket = create_bucket().await?;
     let _sources = service("sources", "").await?;
     let _operations = service("operations", "").await?;
     let originals = storage(c).await?;
@@ -231,11 +207,7 @@ async fn s9() -> Test {
                 if confirms == 1 {
                     assert_eq!(file.filename.as_deref(), Some("Файл.PdF"));
                     assert_eq!(file.content_type.as_deref(), Some("application/pdf"));
-                    let bytes = created
-                        .bucket
-                        .get_object(&file.file_id)
-                        .await
-                        .map_err(|_| "GET")?;
+                    let bytes = bucket.get_object(&file.file_id).await.map_err(|_| "GET")?;
                     assert_eq!(bytes.status_code(), 200);
                     assert_eq!(bytes.as_slice().len(), 20_000_000);
                     assert!(bytes.as_slice().iter().all(|&v| v == 42));
@@ -453,6 +425,83 @@ async fn s9() -> Test {
             "SELECT report->0->>'attachments_mode', report->0->>'attachments_skipped', report->0->'limitations'::text FROM telegram_load WHERE state='completed' ORDER BY accepted_at DESC LIMIT 1"
         )?,
         "skip|1|[\"attachments_skipped_by_config\"]"
+    );
+    Ok(())
+}
+
+async fn create_bucket() -> Test<Box<Bucket>> {
+    let endpoint = env::var("ORIGINALS_S3_ENDPOINT")?;
+    assert!(
+        endpoint
+            .strip_prefix("http://127.0.0.1:")
+            .is_some_and(|port| port.parse::<u16>().is_ok())
+    );
+    let created = Bucket::create_with_path_style(
+        &env::var("ORIGINALS_S3_BUCKET")?,
+        Region::Custom {
+            region: "us-east-1".into(),
+            endpoint,
+        },
+        Credentials::new(
+            Some(&env::var("ORIGINALS_S3_ACCESS_KEY")?),
+            Some(&env::var("ORIGINALS_S3_SECRET_KEY")?),
+            None,
+            None,
+            None,
+        )
+        .map_err(|_| "credentials")?,
+        BucketConfiguration::default(),
+    )
+    .await
+    .map_err(|_| "create bucket")?;
+    assert_eq!(created.response_code, 200);
+    Ok(created.bucket)
+}
+
+#[tokio::test]
+#[ignore = "Только изолированный run_t4.py с TEST_PROFILE=1"]
+async fn profile() -> Test {
+    let bus = messaging::connect(&env::var("NATS_URL")?).await?;
+    let c = &bus.client();
+    let name = env::var("T4_SERVER")?;
+    assert!(name.starts_with("telegram-t4-") && c.server_info().server_name == name);
+    create_bucket().await?;
+    let _sources = service("sources", "").await?;
+    let _operations = service("operations", "").await?;
+    let _originals = storage(c).await?;
+    import(
+        r#"{"schema_version":1,"version":"profile","entries":[{"platform":"telegram","address":"@one","source":"1001"}]}"#,
+    )?;
+    let rows = (1..=101)
+        .rev()
+        .map(|id| {
+            json!([
+                id,
+                if id == 101 { 2000000000 } else { 1700000000 },
+                "sample"
+            ])
+        })
+        .collect::<Vec<_>>();
+    let mut fixture = json!({"names":{"one":1001},"channels":{"1001":rows},
+        "documents":{"1001":{"1":{"id":11,"name":"sample.md","size":7}}}});
+    let first = run(c, fixture.clone(), Completed).await?;
+    assert_eq!((first.messages_created, first.attachments_saved), (101, 1));
+    assert_eq!(totals(c).await?, (101, 1, 7));
+    let repeat = run(c, fixture.clone(), Completed).await?;
+    assert_eq!((repeat.messages_received, repeat.attachments_saved), (0, 0));
+    fixture["channels"]["1001"]
+        .as_array_mut()
+        .ok_or("rows")?
+        .insert(0, json!([102, 2000000000, "new"]));
+    let delta = run(c, fixture, Completed).await?;
+    assert_eq!((delta.messages_created, delta.messages_received), (1, 1));
+    assert_eq!(totals(c).await?, (102, 1, 7));
+    assert_eq!(
+        sql(
+            "telegram",
+            "SELECT latest_message_id,history_completed,history_cursor IS NULL FROM telegram_channel"
+        )?,
+        "102|t|t"
     );
     Ok(())
 }

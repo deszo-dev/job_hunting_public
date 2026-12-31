@@ -1,3 +1,4 @@
+use super::metrics::Stage;
 use super::postgres::{Journal, Record, Row, Store};
 use async_nats::{Client, jetstream};
 use contracts::{
@@ -13,7 +14,10 @@ use serde_json::{Value, json};
 use std::time::{Duration, SystemTime};
 use telegram_application::{
     Error,
-    load::{self, CachedLookup, Executor, FileError, LookupOrigin, Page, Source, Transfer, Upload},
+    load::{
+        self, CachedLookup, Executor, FileError, LookupOrigin, Page, Source, Transfer, Upload,
+        WaitReason,
+    },
     registry::LookupResult,
 };
 use telegram_domain::{
@@ -154,7 +158,10 @@ impl Worker {
                 let mode = self.attachments_mode;
                 let mut run = Run::open(self, row).await?;
                 if run.snapshot.status() == OperationStatus::Running {
-                    load::execute_with_mode(&mut run, &version, source, mode).await?;
+                    super::metrics::operation(load::execute_with_mode(
+                        &mut run, &version, source, mode,
+                    ))
+                    .await?;
                 }
             } else {
                 sleep(Duration::from_millis(200)).await;
@@ -191,6 +198,7 @@ impl<'a> Run<'a> {
             .parse()
             .map_err(|_| Error::Storage)?;
         loop {
+            let timer = Stage::Nats.start();
             let ack = self
                 .worker
                 .js
@@ -203,8 +211,10 @@ impl<'a> Run<'a> {
             if let Ok(ack) = ack
                 && ack.await.is_ok()
             {
+                drop(timer);
                 return self.worker.db.confirm(&self.row).await;
             }
+            drop(timer);
             eprintln!(
                 "load puback unconfirmed operation_id={} revision={}",
                 self.row.operation_id, self.row.revision
@@ -296,14 +306,24 @@ impl Executor for Run<'_> {
         self.worker.db.defer_account(seconds).await
     }
 
-    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
+    async fn try_begin_telegram_rpc(&mut self) -> Result<Option<WaitReason>, Error> {
         if self.worker.client.connection_state() != async_nats::connection::State::Connected {
-            return Ok(false);
+            return Ok(Some(WaitReason::Disconnected));
         }
         self.worker
             .db
             .try_begin_telegram_rpc(self.worker.rpc_interval_seconds)
             .await
+    }
+
+    fn observe_wait(&mut self, reason: WaitReason, elapsed: Duration) {
+        match reason {
+            WaitReason::Pacing => Stage::Pacing,
+            WaitReason::Flood => Stage::Flood,
+            WaitReason::Retry => Stage::Retry,
+            WaitReason::Disconnected => Stage::Disconnected,
+        }
+        .observe(elapsed);
     }
 
     async fn resolution_lookup(

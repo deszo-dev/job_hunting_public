@@ -46,7 +46,8 @@ def run():
         else:
             raise RuntimeError("PostgreSQL не готов")
         env.update(NATS_URL=f"nats://127.0.0.1:{port(js, 4222)}", T4_SERVER=name, T5_PG=name + "-pg")
-        t6 = env.get("TEST_T6") == "1"
+        profile = env.get("TEST_PROFILE") == "1"
+        t6 = env.get("TEST_T6") == "1" or profile
         if t6:
             storage_js = start("-storage-js", "-p", "127.0.0.1::4222", NATS)
             env["T6_STORAGE_NATS"] = f"nats://127.0.0.1:{port(storage_js, 4222)}"
@@ -83,12 +84,27 @@ def run():
         subprocess.run(["cargo", "run", "--locked", "-p", "messaging", "--example", "nats-streams"],
                        check=True, env=env)
         test = "history::history" if os.environ.get("TEST_T5") == "1" else "synthetic_load"
-        if env.get("TEST_RATE") == "1":
+        if profile:
+            test = "history::attachments::profile"
+            env["TELEGRAM_RPC_INTERVAL_SECONDS"] = "3"
+        elif env.get("TEST_RATE") == "1":
             test = "history::pacing_checkpoint"
         elif t6:
             test = "history::attachments::s9"
-        subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
-                        "--", "--exact", test, "--ignored", "--nocapture"], check=True, env=env)
+        result = subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
+                        "--", "--exact", test, "--ignored", "--nocapture"], env=env,
+                       stderr=subprocess.PIPE if profile else None, text=True, encoding="utf-8", errors="replace")
+        if result.returncode and result.stderr:
+            print(result.stderr)
+        result.check_returncode()
+        if profile:
+            import json
+            summaries = [json.loads(line.removeprefix("load_metrics ")) for line in result.stderr.splitlines()
+                         if line.startswith("load_metrics ")]
+            for sample in summaries:
+                print(json.dumps(sample))
+            if len(summaries) != 3:
+                raise RuntimeError("Ожидались метрики трёх операций")
         if t6 or test == "history::pacing_checkpoint":
             return
         if test == "history::history":

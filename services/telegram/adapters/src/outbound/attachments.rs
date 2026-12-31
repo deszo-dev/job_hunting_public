@@ -1,4 +1,5 @@
 //! Подпись живёт только в памяти на время PUT. Ошибки HTTP не форматируем.
+use super::metrics::Stage;
 use super::{originals::valid, postgres::Store, read_rpc::wait_connected};
 use async_nats::Client;
 use contracts::{common::v1::ErrorCode, originals::v1::*};
@@ -28,6 +29,7 @@ fn response(
 }
 
 pub(super) async fn upload(client: &Client, owner: &str, data: &[u8]) -> Result<Upload, FileError> {
+    let timer = Stage::Nats.start();
     wait_connected(client).await;
     let reply: PrepareUploadResponse = messaging::request(
         client,
@@ -39,6 +41,7 @@ pub(super) async fn upload(client: &Client, owner: &str, data: &[u8]) -> Result<
     )
     .await
     .map_err(|e| transport("prepare", e))?;
+    drop(timer);
     response("prepare", reply.error)?;
     let invalid = FileError::Rejected("prepare");
     let link = reply.put.ok_or(invalid)?;
@@ -64,9 +67,8 @@ pub(super) async fn upload(client: &Client, owner: &str, data: &[u8]) -> Result<
     for (name, value) in link.headers {
         request = request.header(name, value);
     }
-    let status = request
-        .body(data.to_vec())
-        .send()
+    let status = Stage::S3
+        .time(request.body(data.to_vec()).send())
         .await
         .map_err(|e| {
             if e.is_timeout() {
@@ -118,6 +120,7 @@ async fn confirm_once(
     client: &Client,
     request: &ConfirmAttachmentRequest,
 ) -> Result<(), FileError> {
+    let _timer = Stage::Nats.start();
     wait_connected(client).await;
     let reply: ConfirmAttachmentResponse =
         messaging::request(client, "rpc.originals.v1.confirm_attachment", request, None)

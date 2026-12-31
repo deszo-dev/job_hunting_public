@@ -47,6 +47,8 @@ struct Fake {
     expected_id: Option<ChannelId>,
     duplicate: Option<RegistryInputEntry>,
     numeric_first: bool,
+    flood: Duration,
+    pacing: Duration,
     snapshots: Vec<(u64, Status, u64)>,
 }
 impl Fake {
@@ -62,6 +64,8 @@ impl Fake {
             expected_id: ChannelId::new(42),
             duplicate: None,
             numeric_first: false,
+            flood: Duration::ZERO,
+            pacing: Duration::ZERO,
             snapshots: vec![],
         }
     }
@@ -109,13 +113,23 @@ impl Executor for Fake {
             .max(Instant::now() + Duration::from_secs(u64::from(seconds.ok_or(Error::Input)?)));
         Ok(())
     }
-    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
+    async fn try_begin_telegram_rpc(&mut self) -> Result<Option<WaitReason>, Error> {
         let now = Instant::now();
-        if now < self.retry_not_before.max(self.next_rpc_not_before) {
-            return Ok(false);
+        if now < self.retry_not_before {
+            return Ok(Some(WaitReason::Flood));
+        }
+        if now < self.next_rpc_not_before {
+            return Ok(Some(WaitReason::Pacing));
         }
         self.next_rpc_not_before = now + self.rpc_interval;
-        Ok(true)
+        Ok(None)
+    }
+    fn observe_wait(&mut self, reason: WaitReason, elapsed: Duration) {
+        match reason {
+            WaitReason::Flood => self.flood += elapsed,
+            WaitReason::Pacing => self.pacing += elapsed,
+            _ => {}
+        }
     }
     async fn resolution_lookup(
         &mut self,
@@ -340,8 +354,8 @@ impl Executor for AttachmentFake {
     async fn defer_account(&mut self, _: Option<u32>) -> Result<(), Error> {
         Ok(())
     }
-    async fn try_begin_telegram_rpc(&mut self) -> Result<bool, Error> {
-        Ok(true)
+    async fn try_begin_telegram_rpc(&mut self) -> Result<Option<WaitReason>, Error> {
+        Ok(None)
     }
     async fn resolution_lookup(
         &mut self,
@@ -506,6 +520,7 @@ async fn crash_before_first_sleep_preserves_account_deadline() -> Result<(), Err
     };
     let normal = Script::new(start, None);
     execute(&mut next, "pinned", &normal).await?;
+    assert_eq!(next.flood, Duration::from_secs(43));
     assert_eq!(
         *normal.calls.borrow(),
         [("id", 60), ("username", 60), ("page", 60)]
@@ -908,6 +923,11 @@ async fn latest_of_server_and_preventive_deadlines_controls_retries() -> Result<
         port.rpc_interval = Duration::from_secs(3);
         let source = Script::new(start, Some(Error::FloodWait(Some(pause))));
         execute(&mut port, "pinned", &source).await?;
+        assert_eq!(port.flood, Duration::from_secs(u64::from(pause)));
+        assert_eq!(
+            port.pacing + port.flood,
+            Duration::from_secs(first_retry + 6)
+        );
         assert_eq!(
             *source.calls.borrow(),
             [
