@@ -151,3 +151,63 @@ class PairTest(unittest.TestCase):
         report["summary"].update(resolved_inputs=0, unique_channels=0, unresolved_inputs=1)
         with self.assertRaises(ValueError):
             parity.admit(source, manifest, report)
+
+    def test_choose_documents_like_loader(self):
+        raw = self.tdl["messages"][0]["raw"]
+        media = raw["Media"]
+        doc = media["Document"]
+        doc.update(MimeType="Text/Markdown; charset=utf-8", Attributes=[{"FileName": "doc.MD"}])
+        selected = parity.select_documents(self.tdl)
+        self.assertEqual(selected, {"id": 7, "messages": [
+            {"id": 2, "type": "message", "file": "sample.md"}]})
+        for key, value in (("Size", 20_000_001), ("Attributes", [{"FileName": "photo.png"}]),
+                           ("MimeType", "video/mp4"), ("MimeType", "application/zip"),
+                           ("Attributes", [{"FileName": "audio.txt"}, {"Duration": 4}])):
+            original = doc[key]
+            doc[key] = value
+            self.assertEqual(parity.select_documents(self.tdl)["messages"], [])
+            doc[key] = original
+        media["Voice"] = True
+        self.assertEqual(parity.select_documents(self.tdl)["messages"], [])
+        media["Voice"] = False
+        doc["Attributes"].append({})
+        with self.assertRaises(ValueError):
+            parity.select_documents(self.tdl)
+
+    def test_require_export_identity_and_no_implicit_skip(self):
+        self.tdl["messages"][0]["raw"]["PeerID"]["ChannelID"] = 9
+        with self.assertRaises(ValueError):
+            parity.select_documents(self.tdl)
+
+    def test_wall_rates_use_identical_coverage_and_complete_runs(self):
+        verified = {"messages": 1000, "entities": 1, "files": 2, "bytes": 9}
+        baseline = {"messages": 1000, "entities": 1, "files": 0, "bytes": 0}
+        left = {"elapsed_us": 30_000_000, "messages.getHistory": {"count": 11, "ns": 600},
+                "upload.getFile": {"count": 0, "ns": 0}}
+        right = {**left, "elapsed_us": 42_000_000, "upload.getFile": {"count": 3, "ns": 600}}
+        result = parity.rates(baseline, verified, left, right, 10_000_000_000, 6_000_000_000)
+        self.assertEqual(result["tdl_total_per_s"], 62.5)
+        self.assertAlmostEqual(result["jh_total_per_s"], 1000 / 42)
+        self.assertEqual(result["jh_increment_s"], 12)
+        self.assertEqual(result["jh_history_calls_per_1000"], 11)
+        self.assertEqual(result["jh_file_calls_per_1000"], 3)
+        for bad in (dict(baseline, messages=999), dict(baseline, files=1), dict(baseline, entities=0)):
+            with self.assertRaises(ValueError):
+                parity.rates(bad, verified, left, right, 10_000_000_000, 6_000_000_000)
+
+    def test_cli_select_is_exclusive_and_matches_real_file_phase_schema(self):
+        import json
+        import subprocess
+        import sys
+
+        export = self.root / "export.json"
+        selection = self.root / "selected.json"
+        doc = self.tdl["messages"][0]["raw"]["Media"]["Document"]
+        doc.update(MimeType="text/markdown", Attributes=[{"FileName": "doc.md"}])
+        export.write_text(json.dumps(self.tdl), encoding="utf8")
+        command = [sys.executable, "-B", parity.__file__, "select", export, selection]
+        result = subprocess.run(command, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(result.stdout), {"files": 1})
+        self.assertEqual(json.loads(selection.read_bytes()), parity.select_documents(self.tdl))
+        self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)

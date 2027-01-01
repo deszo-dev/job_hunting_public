@@ -45,6 +45,52 @@ def gotd(types, items):
         yield kind[len("messageEntity"):], item["Offset"], item["Length"]
 
 
+def eligible(media):
+    """Mirror telegram/domain/load::allowed and the resolver's document_metadata."""
+    doc = media.get("Document")
+    if not doc or any(media.get(flag) for flag in ("Voice", "Video", "Round")):
+        return False
+    if number(doc["Size"]) > 20_000_000:
+        return False
+    attrs = doc["Attributes"]
+    if any(attr and set(attr) != {"FileName"} for attr in attrs):
+        return False
+    name = next((a["FileName"] for a in attrs if "FileName" in a), "")
+    if "." not in name or name.rsplit(".", 1)[1].lower() not in {
+        "pdf", "doc", "docx", "xls", "xlsx", "txt", "rtf", "csv", "md"
+    }:
+        return False
+    mime = doc["MimeType"].split(";", 1)[0].strip().lower()
+    if mime.startswith(("image/", "audio/", "video/")) or mime in {
+        "application/zip", "application/x-zip-compressed", "application/x-rar-compressed",
+        "application/vnd.rar", "application/x-7z-compressed", "application/gzip",
+        "application/x-tar", "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    }:
+        return False
+    # gotd JSON can map distinct TL attributes to {}. Never guess their type.
+    require(all(attrs))
+    return True
+
+
+def select_documents(export):
+    """Build the local input for the file phase without copying raw bodies."""
+    channel = number(export["id"])
+    require(channel > 0 and export["messages"])
+    seen = set()
+    selected = []
+    for msg in export["messages"]:
+        raw = msg["raw"]
+        key = number(msg["id"])
+        require(key > 0 and key not in seen and key == raw["ID"])
+        require(msg["type"] == "message" and raw["PeerID"]["ChannelID"] == channel)
+        seen.add(key)
+        if eligible(raw["Media"] or {}):
+            require(msg["file"])
+            selected.append({k: msg[k] for k in ("id", "type", "file")})
+    return {"id": channel, "messages": selected}
+
+
 def compare(tdl, rows, folder, *, expected_files=None, upper=None):
     try:
         return _compare(tdl, rows, folder, expected_files, upper)
@@ -119,6 +165,28 @@ def timing(metrics, history_ns, files_ns):
     }
 
 
+def rates(baseline, verified, skip, enabled, history_ns, files_ns):
+    """Only after comparing each completed run to the same frozen export."""
+    n = number(verified["messages"])
+    require(n > 0 and n == baseline["messages"])
+    require(verified["entities"] == baseline["entities"])
+    require(baseline["files"] == baseline["bytes"] == 0 and verified["files"] > 0)
+    require(skip["upload.getFile"]["count"] == 0)
+    history = number(skip["elapsed_us"]) * 1000
+    full = timing(enabled, history_ns, files_ns)
+    total = full["jh_durable_ns"]
+    require(min(history, total, history_ns, files_ns) > 0)
+    return {
+        "tdl_history_per_s": n * 1e9 / history_ns,
+        "tdl_total_per_s": n * 1e9 / full["tdl_total_ns"],
+        "jh_history_per_s": n * 1e9 / history,
+        "jh_total_per_s": n * 1e9 / total,
+        # This difference includes network and storage variance between runs.
+        "jh_increment_s": (total - history) / 1e9,
+        "jh_history_calls_per_1000": number(enabled["messages.getHistory"]["count"]) * 1000 / n,
+        "jh_file_calls_per_1000": number(enabled["upload.getFile"]["count"]) * 1000 / n,
+    }
+
 
 def trace(rows, wall_ns):
     """Aggregate only completed traces. Check each server pause across methods."""
@@ -180,6 +248,19 @@ def main():
     from pathlib import Path
 
     parser = argparse.ArgumentParser(description=__doc__)
+    if len(sys.argv) > 1 and sys.argv[1] == "select":
+        parser.add_argument("command")
+        parser.add_argument("export", type=Path)
+        parser.add_argument("selection", type=Path)
+        args = parser.parse_args()
+        try:
+            selected = select_documents(json.loads(args.export.read_bytes()))
+            with args.selection.open("x", encoding="utf-8") as handle:
+                json.dump(selected, handle)
+        except (OSError, KeyError, TypeError, AttributeError, ValueError):
+            parser.exit(1, "cannot create document selection\n")
+        print(json.dumps({"files": len(selected["messages"])}))
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "admit":
         parser.add_argument("command")
         for name in ("source", "manifest", "report"):
@@ -197,13 +278,13 @@ def main():
     try:
         data = json.loads(args.export.read_bytes())
         selected = json.loads(args.selection.read_bytes())
-        require(data["id"] == selected["id"])
+        require(select_documents(data) == selected)
         keys = [number(m["id"]) for m in selected["messages"]]
         require(len(set(keys)) == len(keys))
         with args.originals.open(encoding="utf-8") as rows:
             result = compare(data, map(json.loads, rows), args.files,
                              expected_files=set(keys), upper=int(args.upper.read_text()))
-    except (OSError, KeyError, TypeError, ValueError):
+    except (OSError, KeyError, TypeError, AttributeError, ValueError):
         parser.exit(1, "parity not established\n")
     print(json.dumps(result, sort_keys=True))
 
