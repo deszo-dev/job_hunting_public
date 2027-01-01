@@ -31,11 +31,13 @@ pub(super) async fn put(client: &Client, id: ChannelId, row: &Message) -> (Write
         source_updated_at: row.edit_date.map(stamp),
         content: body.clone(),
     };
+    let put_timer = Stage::Put.start();
     let timer = Stage::Nats.start();
     read_rpc::wait_connected(client).await;
     let reply: Result<PutResponse, _> =
         messaging::request(client, "rpc.originals.v1.put", &request, None).await;
     drop(timer);
+    drop(put_timer);
     match reply {
         Ok(r) if r.error.is_some() => match r.error.map(|e| e.code()) {
             Some(ErrorCode::InvalidArgument | ErrorCode::AlreadyExists) => {
@@ -54,6 +56,7 @@ pub(super) async fn put(client: &Client, id: ChannelId, row: &Message) -> (Write
         _ => {}
     }
     // Ответ потерян или непригоден. Сверка доказывает наличие, а не тип записи.
+    let _check_timer = Stage::Check.start();
     let check = CheckRequest {
         key: request.key,
         sha256: Sha256::digest(&request.content).to_vec(),

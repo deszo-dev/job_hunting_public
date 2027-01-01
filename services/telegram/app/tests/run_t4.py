@@ -47,7 +47,8 @@ def run():
             raise RuntimeError("PostgreSQL не готов")
         env.update(NATS_URL=f"nats://127.0.0.1:{port(js, 4222)}", T4_SERVER=name, T5_PG=name + "-pg")
         profile = env.get("TEST_PROFILE") == "1"
-        t6 = env.get("TEST_T6") == "1" or profile
+        bulk = env.get("TEST_THROUGHPUT")
+        t6 = env.get("TEST_T6") == "1" or profile or bool(bulk)
         if t6:
             storage_js = start("-storage-js", "-p", "127.0.0.1::4222", NATS)
             env["T6_STORAGE_NATS"] = f"nats://127.0.0.1:{port(storage_js, 4222)}"
@@ -84,7 +85,16 @@ def run():
         subprocess.run(["cargo", "run", "--locked", "-p", "messaging", "--example", "nats-streams"],
                        check=True, env=env)
         test = "history::history" if os.environ.get("TEST_T5") == "1" else "synthetic_load"
-        if profile:
+        if bulk:
+            if bulk not in ("0", "3", "restart", "serial", "window"):
+                raise ValueError("TEST_THROUGHPUT")
+            test = "history::attachments::throughput::bulk"
+            env["TELEGRAM_RPC_INTERVAL_SECONDS"] = "3" if bulk == "3" else "0"
+            log = Path(env["BENCH_DIR"]).resolve() / f"{name}-{bulk}.jsonl"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.touch(exist_ok=False)
+            env["BENCH_LOG"] = str(log)
+        elif profile:
             test = "history::attachments::profile"
             env["TELEGRAM_RPC_INTERVAL_SECONDS"] = "3"
         elif env.get("TEST_RATE") == "1":
@@ -93,6 +103,30 @@ def run():
             test = "history::attachments::s9"
         subprocess.run(["cargo", "test", "--locked", "-p", "telegram-app", "--test", "load",
                         "--", "--exact", test, "--ignored", "--nocapture"], check=True, env=env)
+        if bulk == "serial":
+            # Вход только от собственного синтетического теста, в том же новом контейнере.
+            # Печатаем только числовые агрегаты после сверки обоих проходов.
+            import json
+            script = Path(__file__).with_name("throughput.sql").read_text(encoding="utf8")
+            migration = Path("services/originals/adapters/migrations/2026-12-28-000053_originals/up.sql")
+            fixture = log.with_suffix(".ndjson")
+            rows = fixture.read_text(encoding="utf8").splitlines()
+            if len(rows) != 10_000 or any("\\" in line or not line.startswith("{") for line in rows):
+                raise RuntimeError("invalid synthetic COPY input")
+            first, second = script.split("-- RECONNECT")
+            first = first.replace("-- MIGRATION", migration.read_text(encoding="utf8"))
+            docker(*sql, "postgres", "-qAt", data=first.replace("-- FIXTURE", "\n".join(rows)).encode())
+            output = docker(*sql, "postgres", "-qAt", data=second.encode()).splitlines()
+            if len(output) != 4:
+                raise RuntimeError("missing batch results")
+            with log.open("a", encoding="utf8") as report:
+                for line in output:
+                    sample = json.loads(line)
+                    print("bench", json.dumps(sample))
+                    print(json.dumps(sample), file=report)
+                report.flush()
+                os.fsync(report.fileno())
+            fixture.unlink()
         if t6 or test == "history::pacing_checkpoint":
             return
         if test == "history::history":
